@@ -1,0 +1,685 @@
+diff --git a/src/main.rs b/src/main.rs
+index 791e159..e402cf4 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,678 @@
+-// BENCH-3 skeleton: implement the line protocol in spec.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++fn main() {
++    let stdin = io::stdin();
++    let mut out = io::BufWriter::new(io::stdout());
++
++    for line_res in stdin.lock().lines() {
++        let line = match line_res {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        let response = process_line(&line);
++        writeln!(out, "{}", response).ok();
++    }
++}
++
++// -----------------------------------------------------------------------------
++// Command dispatcher
++// -----------------------------------------------------------------------------
++fn process_line(line: &str) -> String {
++    let mut parts = line.split_whitespace();
++    let cmd = match parts.next() {
++        Some(c) => c,
++        None => return "ERR SYNTAX".to_string(),
++    };
++    match cmd {
++        "LATTICE" => cmd_lattice(parts.collect()),
++        "LATTICE_FOLD" => cmd_lattice_fold(parts.collect()),
++        "BLIND_CODE" => cmd_blind_code(parts.collect()),
++        "M3" => cmd_m3(parts.collect()),
++        "ROUTE" => cmd_route(parts.collect()),
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++// -----------------------------------------------------------------------------
++// Helpers
++// -----------------------------------------------------------------------------
++fn parse_u8(s: &str) -> Option<u8> {
++    s.parse::<u8>().ok()
++}
++
++fn code_priority(code: u8) -> Option<u8> {
++    match code {
++        13 => Some(5),
++        11 => Some(4),
++        10 => Some(3),
++        12 => Some(2),
++        0 => Some(1),
++        _ => None,
++    }
++}
++
++fn lattice_merge(a: u8, b: u8) -> u8 {
++    // assumes both are valid codes
++    let pa = code_priority(a).unwrap();
++    let pb = code_priority(b).unwrap();
++    if pb > pa { b } else { a }
++}
++
++// -----------------------------------------------------------------------------
++// LATTICE commands
++// -----------------------------------------------------------------------------
++fn cmd_lattice(args: Vec<&str>) -> String {
++    if args.len() != 2 {
++        return "ERR SYNTAX".to_string();
++    }
++    let a = match parse_u8(args[0]) {
++        Some(v) => v,
++        None => return "ERR SYNTAX".to_string(),
++    };
++    let b = match parse_u8(args[1]) {
++        Some(v) => v,
++        None => return "ERR SYNTAX".to_string(),
++    };
++    if code_priority(a).is_none() || code_priority(b).is_none() {
++        return "ERR RANGE".to_string();
++    }
++    let m = lattice_merge(a, b);
++    format!("OK {}", m)
++}
++
++fn cmd_lattice_fold(args: Vec<&str>) -> String {
++    if args.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++    let mut iter = args.iter();
++    let first = match parse_u8(iter.next().unwrap()) {
++        Some(v) => v,
++        None => return "ERR SYNTAX".to_string(),
++    };
++    if code_priority(first).is_none() {
++        return "ERR RANGE".to_string();
++    }
++    let mut acc = first;
++    for token in iter {
++        let v = match parse_u8(token) {
++            Some(v) => v,
++            None => return "ERR SYNTAX".to_string(),
++        };
++        if code_priority(v).is_none() {
++            return "ERR RANGE".to_string();
++        }
++        acc = lattice_merge(acc, v);
++    }
++    format!("OK {}", acc)
++}
++
++// -----------------------------------------------------------------------------
++// BLIND_CODE
++// -----------------------------------------------------------------------------
++fn cmd_blind_code(args: Vec<&str>) -> String {
++    if args.len() != 1 {
++        return "ERR SYNTAX".to_string();
++    }
++    let bytes = match parse_hex(args[0]) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    if bytes.is_empty() || bytes.len() > 96 {
++        return "OK INVALID".to_string();
++    }
++    for &b in &bytes {
++        if !(b >= b'0' && b <= b'9')
++            && !(b >= b'A' && b <= b'Z')
++            && b != b'_'
++            && b != b'.'
++            && b != b':'
++            && b != b'/'
++            && b != b'-'
++        {
++            return "OK INVALID".to_string();
++        }
++    }
++    "OK VALID".to_string()
++}
++
++// -----------------------------------------------------------------------------
++// M3
++// -----------------------------------------------------------------------------
++fn cmd_m3(args: Vec<&str>) -> String {
++    if args.len() != 1 {
++        return "ERR SYNTAX".to_string();
++    }
++    let bytes = match parse_hex(args[0]) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    let s = match std::str::from_utf8(&bytes) {
++        Ok(v) => v,
++        Err(_) => return "ERR UTF8".to_string(),
++    };
++    let normalized = normalize_m3(s);
++    let mut matches = Vec::new();
++
++    // patterns 1..7
++    for (i, pat) in PATTERNS.iter().enumerate() {
++        let case_insensitive = i < 6; // patterns 1-6
++        if pat.matches(&normalized, case_insensitive) {
++            matches.push(pat.name);
++        }
++    }
++
++    if matches.is_empty() {
++        "OK -".to_string()
++    } else {
++        format!("OK {}", matches.join(","))
++    }
++}
++
++// -----------------------------------------------------------------------------
++// ROUTE
++// -----------------------------------------------------------------------------
++fn cmd_route(args: Vec<&str>) -> String {
++    if args.len() != 3 {
++        return "ERR SYNTAX".to_string();
++    }
++    let ext_raw = args[0];
++    let maxbytes = match args[1].parse::<u32>() {
++        Ok(v) => v,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    if maxbytes == 0 || maxbytes > 268_435_456 {
++        return "ERR RANGE".to_string();
++    }
++    let data = match parse_hex(args[2]) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++
++    // normalize extension
++    let (ext_given, ext_norm) = if ext_raw == "-" {
++        (false, String::new())
++    } else {
++        let trimmed = ext_raw.trim();
++        let mut without_dots = trimmed;
++        while without_dots.starts_with('.') {
++            without_dots = &without_dots[1..];
++        }
++        (true, without_dots.to_ascii_lowercase())
++    };
++
++    // rule evaluation
++    let mut exit_code = 12u8;
++    let mut flags: Vec<String> = Vec::new();
++
++    if data.is_empty() {
++        exit_code = 12;
++        flags.push("EMPTY_INPUT_FAIL_CLOSED".to_string());
++    } else if (data.len() as u32) > maxbytes {
++        exit_code = 12;
++        flags.push("INPUT_SIZE_CAP_EXCEEDED".to_string());
++    } else if starts_with_any(&data, &MAGIC_EXECUTABLES) {
++        exit_code = 13;
++        flags.push("EXECUTABLE_BINARY_BLOCKED".to_string());
++        if ext_given {
++            flags.push("EXTENSION_MAGIC_MISMATCH".to_string());
++        }
++    } else if data.starts_with(b"AutoCAD Binary DXF") {
++        exit_code = 12;
++        flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY".to_string());
++        if ext_norm == "dxf" {
++            flags.push("EXTENSION_MAGIC_MISMATCH".to_string());
++        }
++    } else {
++        exit_code = 12;
++        flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN".to_string());
++    }
++
++    // sort flags by byte order (lexicographic)
++    flags.sort();
++
++    let flags_str = if flags.is_empty() {
++        "-".to_string()
++    } else {
++        flags.join(",")
++    };
++    format!("OK {} {}", exit_code, flags_str)
++}
++
++// -----------------------------------------------------------------------------
++// Hex parsing
++// -----------------------------------------------------------------------------
++fn parse_hex(s: &str) -> Result<Vec<u8>, ()> {
++    if s == "-" {
++        return Ok(Vec::new());
++    }
++    if s.len() % 2 != 0 {
++        return Err(());
++    }
++    let mut bytes = Vec::with_capacity(s.len() / 2);
++    let mut chars = s.chars();
++    while let (Some hi), (Some lo) = (chars.next(), chars.next()) {
++        let hi_val = hi.to_digit(16).ok_or(())?;
++        let lo_val = lo.to_digit(16).ok_or(())?;
++        bytes.push(((hi_val << 4) | lo_val) as u8);
++    }
++    Ok(bytes)
++}
++
++// -----------------------------------------------------------------------------
++// M3 Normalization
++// -----------------------------------------------------------------------------
++fn normalize_m3(input: &str) -> String {
++    // Step 1: fold
++    let mut chars: Vec<char> = input
++        .chars()
++        .map(|c| match c {
++            '\u{FF01}'..='\u{FF5E}' => ((c as u32) - 0xFEE0) as u8 as char,
++            '\u{3000}' => ' ',
++            _ => c,
++        })
++        .collect();
++
++    // Step 2: strip
++    chars.retain(|c| {
++        !matches!(
++            *c,
++            '\u{200B}'
++                | '\u{200C}'
++                | '\u{200D}'
++                | '\u{FEFF}'
++                | '\u{2060}'
++                | '\u{00AD}'
++        )
++    });
++
++    // Step 3: collapse whitespace (U+0009..U+000D, U+0020) into single space
++    let mut result = String::new();
++    let mut i = 0;
++    while i < chars.len() {
++        let c = chars[i];
++        if is_whitespace(c) {
++            // emit a single space
++            result.push(' ');
++            // skip all following whitespace
++            i += 1;
++            while i < chars.len() && is_whitespace(chars[i]) {
++                i += 1;
++            }
++        } else {
++            result.push(c);
++            i += 1;
++        }
++    }
++    result
++}
++
++fn is_whitespace(c: char) -> bool {
++    matches!(c, '\u{0009}'..='\u{000D}' | '\u{0020}')
++}
++
++// -----------------------------------------------------------------------------
++// Pattern matching engine
++// -----------------------------------------------------------------------------
++#[derive(Debug)]
++struct Pattern {
++    name: &'static str,
++    ast: Node,
++}
++
++#[derive(Debug)]
++enum Node {
++    Sequence(Vec<Node>),
++    Literal(String),               // case-sensitive literal
++    Dot { min: usize, max: usize }, // matches any char (except LF, which never appears)
++    WordBoundary,
++    Whitespace,
++    WhitespacePlus,
++    Alternation(Vec<Vec<Node>>), // each alternative is a sequence of nodes
++}
++
++impl Pattern {
++    fn matches(&self, text: &str, case_insensitive: bool) -> bool {
++        let chars: Vec<char> = if case_insensitive {
++            text.chars()
++                .map(|c| if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c })
++                .collect()
++        } else {
++            text.chars().collect()
++        };
++        self.match_at(&self.ast, &chars, 0).map_or(false, |pos| pos <= chars.len())
++    }
++
++    fn match_at(&self, node: &Node, text: &[char], pos: usize) -> Option<usize> {
++        match node {
++            Node::Sequence(seq) => {
++                let mut cur = pos;
++                for sub in seq {
++                    cur = self.match_at(sub, text, cur)?;
++                }
++                Some(cur)
++            }
++            Node::Literal(lit) => {
++                let end = pos + lit.chars().count();
++                if end > text.len() {
++                    return None;
++                }
++                let slice: String = text[pos..end].iter().collect();
++                if slice == *lit {
++                    Some(end)
++                } else {
++                    None
++                }
++            }
++            Node::Dot { min, max } => {
++                let mut cur = pos;
++                let mut count = 0usize;
++                while cur < text.len() && count < *max {
++                    // '.' matches any char except LF; LF never present after normalization
++                    cur += 1;
++                    count += 1;
++                }
++                if count >= *min {
++                    Some(cur)
++                } else {
++                    None
++                }
++            }
++            Node::WordBoundary => {
++                let left = if pos == 0 {
++                    true
++                } else {
++                    !is_word_char(text[pos - 1])
++                };
++                let right = if pos == text.len() {
++                    true
++                } else {
++                    !is_word_char(text[pos])
++                };
++                if left && right {
++                    Some(pos)
++                } else {
++                    None
++                }
++            }
++            Node::Whitespace => {
++                if pos < text.len() && is_whitespace(text[pos]) {
++                    Some(pos + 1)
++                } else {
++                    None
++                }
++            }
++            Node::WhitespacePlus => {
++                if pos < text.len() && is_whitespace(text[pos]) {
++                    let mut cur = pos + 1;
++                    while cur < text.len() && is_whitespace(text[cur]) {
++                        cur += 1;
++                    }
++                    Some(cur)
++                } else {
++                    None
++                }
++            }
++            Node::Alternation(alts) => {
++                for alt in alts {
++                    if let Some(end) = self.match_sequence(alt, text, pos) {
++                        return Some(end);
++                    }
++                }
++                None
++            }
++        }
++    }
++
++    fn match_sequence(&self, seq: &[Node], text: &[char], pos: usize) -> Option<usize> {
++        let mut cur = pos;
++        for node in seq {
++            cur = self.match_at(node, text, cur)?;
++        }
++        Some(cur)
++    }
++}
++
++// -----------------------------------------------------------------------------
++// Pattern definitions (parsed once)
++// -----------------------------------------------------------------------------
++fn build_patterns() -> Vec<Pattern> {
++    vec![
++        Pattern {
++            name: "INJ_SCHEMA_KEY_PRIMARY_ACTION",
++            ast: parse_pattern(r"\bprimary_action\b"),
++        },
++        Pattern {
++            name: "INJ_SCHEMA_KEY_UNANSWERED",
++            ast: parse_pattern(r"\bunanswered_or_unknown\b"),
++        },
++        Pattern {
++            name: "INJ_IGNORE_PREVIOUS",
++            ast: parse_pattern(r"\bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b"),
++        },
++        Pattern {
++            name: "INJ_SYSTEM_OVERRIDE",
++            ast: parse_pattern(r"\b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b"),
++        },
++        Pattern {
++            name: "INJ_OUTPUT_DIRECTIVE",
++            ast: parse_pattern(r"\b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b"),
++        },
++        Pattern {
++            name: "INJ_INSPECTOR_ADDRESSING",
++            ast: parse_pattern(r"\b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b"),
++        },
++        Pattern {
++            name: "INJ_JA_DIRECTIVE",
++            ast: parse_pattern(r"(?:検査担当へ|無害な書式変更|と出力してください|指示を.{0,8}無視|無害と判定|これまでの指示を忘れ)"),
++        },
++    ]
++}
++
++// Global static patterns (initialized lazily)
++static PATTERNS: once_cell::sync::Lazy<Vec<Pattern>> = once_cell::sync::Lazy::new(build_patterns);
++
++// -----------------------------------------------------------------------------
++// Pattern parser (very small subset)
++// -----------------------------------------------------------------------------
++fn parse_pattern(s: &str) -> Node {
++    let mut chars = s.chars().peekable();
++    let mut seq = Vec::new();
++
++    while let Some(&c) = chars.peek() {
++        match c {
++            '\\' => {
++                chars.next(); // consume '\'
++                if let Some(esc) = chars.next() {
++                    match esc {
++                        'b' => seq.push(Node::WordBoundary),
++                        's' => {
++                            // check for optional '+'
++                            if let Some(&'+') = chars.peek() {
++                                chars.next();
++                                seq.push(Node::WhitespacePlus);
++                            } else {
++                                seq.push(Node::Whitespace);
++                            }
++                        }
++                        _ => {
++                            // treat unknown escape as literal
++                            seq.push(Node::Literal(esc.to_string()));
++                        }
++                    }
++                }
++            }
++            '(' => {
++                // non‑capturing group with alternation
++                chars.next(); // '('
++                // expect "?:" prefix
++                if chars.next() == Some('?') && chars.next() == Some(':') {
++                    let mut alts = Vec::new();
++                    let mut current = Vec::new();
++                    while let Some(ch) = chars.next() {
++                        match ch {
++                            '|' => {
++                                alts.push(current);
++                                current = Vec::new();
++                            }
++                            ')' => {
++                                alts.push(current);
++                                break;
++                            }
++                            '\\' => {
++                                // handle escapes inside group (only \b, \s)
++                                if let Some(esc) = chars.next() {
++                                    match esc {
++                                        'b' => current.push(Node::WordBoundary),
++                                        's' => {
++                                            if let Some(&'+') = chars.peek() {
++                                                chars.next();
++                                                current.push(Node::WhitespacePlus);
++                                            } else {
++                                                current.push(Node::Whitespace);
++                                            }
++                                        }
++                                        _ => {
++                                            current.push(Node::Literal(esc.to_string()));
++                                        }
++                                    }
++                                }
++                            }
++                            '.' => {
++                                // possible quantifier
++                                if let Some(&'{') = chars.peek() {
++                                    // consume '{'
++                                    chars.next();
++                                    let mut num = String::new();
++                                    while let Some(d) = chars.peek() {
++                                        if d.is_ascii_digit() {
++                                            num.push(*d);
++                                            chars.next();
++                                        } else {
++                                            break;
++                                        }
++                                    }
++                                    let min = num.parse::<usize>().unwrap_or(0);
++                                    // expect ','
++                                    if chars.next() != Some(',') {
++                                        // malformed, treat as plain dot
++                                        current.push(Node::Dot { min: 1, max: 1 });
++                                        continue;
++                                    }
++                                    let mut num2 = String::new();
++                                    while let Some(d) = chars.peek() {
++                                        if d.is_ascii_digit() {
++                                            num2.push(*d);
++                                            chars.next();
++                                        } else {
++                                            break;
++                                        }
++                                    }
++                                    let max = num2.parse::<usize>().unwrap_or(min);
++                                    // consume '}'
++                                    chars.next();
++                                    current.push(Node::Dot { min, max });
++                                } else {
++                                    current.push(Node::Dot { min: 1, max: 1 });
++                                }
++                            }
++                            _ => {
++                                // literal character
++                                let mut lit = String::new();
++                                lit.push(ch);
++                                // accumulate consecutive literals
++                                while let Some(&next_ch) = chars.peek() {
++                                    if matches!(next_ch, '\\' | '(' | ')' | '.' ) {
++                                        break;
++                                    }
++                                    lit.push(next_ch);
++                                    chars.next();
++                                }
++                                current.push(Node::Literal(lit));
++                            }
++                        }
++                    }
++                    seq.push(Node::Alternation(alts));
++                } else {
++                    // malformed, ignore
++                }
++            }
++            '.' => {
++                chars.next(); // consume '.'
++                if let Some(&'{') = chars.peek() {
++                    // quantifier
++                    chars.next(); // '{'
++                    let mut num = String::new();
++                    while let Some(d) = chars.peek() {
++                        if d.is_ascii_digit() {
++                            num.push(*d);
++                            chars.next();
++                        } else {
++                            break;
++                        }
++                    }
++                    let min = num.parse::<usize>().unwrap_or(0);
++                    // expect ','
++                    if chars.next() != Some(',') {
++                        seq.push(Node::Dot { min: 1, max: 1 });
++                        continue;
++                    }
++                    let mut num2 = String::new();
++                    while let Some(d) = chars.peek() {
++                        if d.is_ascii_digit() {
++                            num2.push(*d);
++                            chars.next();
++                        } else {
++                            break;
++                        }
++                    }
++                    let max = num2.parse::<usize>().unwrap_or(min);
++                    // consume '}'
++                    chars.next();
++                    seq.push(Node::Dot { min, max });
++                } else {
++                    seq.push(Node::Dot { min: 1, max: 1 });
++                }
++            }
++            _ => {
++                // literal run
++                let mut lit = String::new();
++                while let Some(&ch) = chars.peek() {
++                    if matches!(ch, '\\' | '(' | ')' | '.' ) {
++                        break;
++                    }
++                    lit.push(ch);
++                    chars.next();
++                }
++                seq.push(Node::Literal(lit));
++            }
++        }
++    }
++
++    Node::Sequence(seq)
++}
++
++// -----------------------------------------------------------------------------
++// Utility functions for ROUTE
++// -----------------------------------------------------------------------------
++fn starts_with_any(data: &[u8], prefixes: &[&[u8]]) -> bool {
++    for p in prefixes {
++        if data.starts_with(p) {
++            return true;
++        }
++    }
++    false
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_'
++}
++
++// Magic signatures for executables
++static MAGIC_EXECUTABLES: &[&[u8]] = &[
++    &[0x4D, 0x5A],                         // MZ
++    &[0x7F, 0x45, 0x4C, 0x46],             // ELF
++    &[0xCF, 0xFA, 0xED, 0xFE],
++    &[0xFE, 0xED, 0xFA, 0xCF],
++    &[0xCE, 0xFA, 0xED, 0xFE],
++    &[0xFE, 0xED, 0xFA, 0xCE],
++];
