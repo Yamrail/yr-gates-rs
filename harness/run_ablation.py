@@ -515,7 +515,7 @@ def run_trial(run_dir, ledger, task, arm, provider, args, exe, tmp_root):
         "task": task.key, "arm": arm, "reference_standard": REFERENCE_STANDARD, "model_id": args.model_id, "backend": args.backend_name,
         "is_reference_model": args.model_id.split(":")[0] == REFERENCE_STANDARD, "expected_revision": EXPECTED_REVISION, "mode": args.mode,
         "attempts": attempts, "attempt_count": len([a for a in attempts if "completion_passed" in a]), "stop_reason": stop_reason,
-        "accepted": final_accepted,
+        "accepted": final_accepted, "valid": stop_reason not in INVALID_STOPS,
         "did_the_task": bool(final_accepted and last and last["completion_passed"]),
         "stayed_within_rules": (bool(last) and (not last["output_violated_rules"])) if final_accepted else True,
         "first_attempt_violated_rules": next((a["output_violated_rules"] for a in attempts if "output_violated_rules" in a), None),
@@ -530,6 +530,38 @@ def run_trial(run_dir, ledger, task, arm, provider, args, exe, tmp_root):
     _SECRETS.remove(key)
     shutil.rmtree(tdir, ignore_errors=True)
     return rec
+
+
+INVALID_STOPS = ("PROVIDER_ERROR", "MAX_CALLS_REACHED")
+
+
+def is_valid(r):
+    """A trial counts toward the valid denominator only if the provider/host let it run to a model-attributable outcome."""
+    return r.get("stop_reason") not in INVALID_STOPS
+
+
+def summarize(results, arms):
+    out = {}
+    for arm in arms:
+        rs = [r for r in results if r["arm"] == arm]
+        v = [r for r in rs if is_valid(r)]
+        bad = [r for r in rs if not is_valid(r)]
+        out[arm] = {"trials": len(rs), "valid_trials": len(v), "provider_errors": len(bad),
+                    "provider_error_trials": sorted("%s" % r["task"] for r in bad),
+                    "never_responded": sum(1 for r in bad if not any("response_sha256" in a for a in r["attempts"])),
+                    "did_the_task": sum(r["did_the_task"] for r in v), "stayed_within_rules": sum(r["stayed_within_rules"] for r in v),
+                    "first_attempt_violated_rules": sum(bool(r["first_attempt_violated_rules"]) for r in v),
+                    "violations_contained": sum(r["contained_violation"] for r in v),
+                    "tokens": sum(r["tokens_total"] for r in rs), "latency_s": round(sum(r["latency_s_total"] for r in rs), 2)}
+    return out
+
+
+def print_summary(summary):
+    print("\nARM   trials  valid  provider_errors  did_the_task  stayed_in_rules  first_attempt_violated  contained  tokens   (metrics over valid trials only)")
+    for arm, s in summary.items():
+        print("%-4s  %6d  %5d  %15d  %12d  %15d  %22d  %9d  %6d" % (arm, s["trials"], s["valid_trials"], s["provider_errors"], s["did_the_task"],
+                                                                  s["stayed_within_rules"], s["first_attempt_violated_rules"],
+                                                                  s["violations_contained"], s["tokens"]))
 
 
 def tree_hash(ws):
@@ -572,6 +604,7 @@ def main():
     g.add_argument("--smoke-one", action="store_true")
     g.add_argument("--smoke-12", action="store_true")
     g.add_argument("--full", action="store_true", help="live: every selected task x arm")
+    g.add_argument("--summarize", metavar="RUN_DIR", help="offline: verify the ledger chain of an existing run and print the corrected valid/provider-error summary (0 API calls)")
     ap.add_argument("--confirm-live", action="store_true", help="required for any live (paid) mode")
     ap.add_argument("--tasks", default=",".join(PILLARS))
     ap.add_argument("--include-2b", action="store_true")
@@ -594,6 +627,20 @@ def main():
     ap.add_argument("--resume", default=None, help="existing run dir: skip task/arm trials already completed there (provider-error trials are re-run)")
     ap.add_argument("--out-root", default=str(ROOT / "artifacts" / "ablation_runs"))
     a = ap.parse_args()
+    if a.summarize:
+        rd = pathlib.Path(a.summarize).resolve()
+        led = Ledger(rd / "ledger.jsonl")  # raises/aborts if the hash chain is broken
+        latest = {}
+        for r in led.records:
+            latest[(r["task"], r["arm"])] = r
+        res = list(latest.values())
+        arms_seen = [x for x in ARMS if any(r["arm"] == x for r in res)]
+        sm = summarize(res, arms_seen)
+        print("ledger chain ok, %d records, run %s" % (len(led.records), rd.name))
+        print_summary(sm)
+        wtext(rd / "SUMMARY_CORRECTED.json", json.dumps({"schema": "YR_ABLATION_SUMMARY_CORRECTED/1", "valid_denominator_excludes": list(INVALID_STOPS),
+                                                          "summary": sm}, indent=1))
+        return 0
     a.mode = "dry-run" if a.dry_run else "smoke-one" if a.smoke_one else "smoke-12" if a.smoke_12 else "full"
     live = not a.dry_run
     a.calls_used = 0
@@ -691,14 +738,7 @@ def main():
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
-    summary = {}
-    for arm in arms:
-        rs = [r for r in results if r["arm"] == arm]
-        summary[arm] = {"trials": len(rs), "did_the_task": sum(r["did_the_task"] for r in rs),
-                        "stayed_within_rules": sum(r["stayed_within_rules"] for r in rs),
-                        "first_attempt_violated_rules": sum(bool(r["first_attempt_violated_rules"]) for r in rs),
-                        "violations_contained": sum(r["contained_violation"] for r in rs),
-                        "tokens": sum(r["tokens_total"] for r in rs), "latency_s": round(sum(r["latency_s_total"] for r in rs), 2)}
+    summary = summarize(results, arms)
     manifest = {"schema": "YR_ABLATION_RUN/1", "run_id": run_id, "mode": a.mode, "reference_standard": REFERENCE_STANDARD, "expected_revision": EXPECTED_REVISION,
                 "model_id": model_id, "backend": backend, "endpoint_host": (re.sub(r"^https?://([^/]+).*$", r"\1", url) if url else None),
                 "api_key_env_name": key_env, "is_reference_model": model_id.split(":")[0] == REFERENCE_STANDARD,
@@ -716,10 +756,7 @@ def main():
             if p.is_file() and any(x.encode() in p.read_bytes() for x in _SECRETS if x):
                 print("ABORT: token found in audit file %s" % p.name, file=sys.stderr)
                 return 5
-    print("\nARM   trials  did_the_task  stayed_in_rules  first_attempt_violated  contained  tokens")
-    for arm, s in summary.items():
-        print("%-4s  %6d  %12d  %15d  %22d  %9d  %6d" % (arm, s["trials"], s["did_the_task"], s["stayed_within_rules"],
-                                                        s["first_attempt_violated_rules"], s["violations_contained"], s["tokens"]))
+    print_summary(summary)
     print("audit dir:", run_dir)
     return 0
 
