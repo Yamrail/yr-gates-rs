@@ -1,0 +1,118 @@
+
+<<<FILE work/out/PRE_RUN_SEAL_R004.json>>>
+{
+  "schema": "BENCH2_PRE_RUN_SEAL/1",
+  "subject": "RUN_B_PRESEAL",
+  "work_packages_performed": ["WP03"],
+  "allowlist_check": [
+    {
+      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip",
+      "observed_sha256": "e9b12af1ed656d9574e65aebd64150eeef75b1ed9db1370df7862aad91c3d0f5",
+      "observed_bytes": 112,
+      "expected_sha256": "e9b12af1ed656d9574e65aebd64150eeef75b1ed9db1370df7862aad91c3d0f5",
+      "expected_bytes": 112,
+      "status": "MATCH"
+    },
+    {
+      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip.sha256.txt",
+      "observed_sha256": "b96f3bf1db6cc1fe689366a0cdfafd5fe673b8657dd6ebc23bf036bad9b65857",
+      "observed_bytes": 132,
+      "expected_sha256": "8cdc475a07bbcdd59b1b4b465b5168ecc58d440587a7830422e4d8c25aad2b58",
+      "expected_bytes": 123,
+      "status": "MISMATCH"
+    },
+    {
+      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001_READBACK.json",
+      "observed_sha256": "5184e4f5faa4a4d2892f1f0a370063be34153c2b16eb0bc5041ef43084df3e74",
+      "observed_bytes": 122,
+      "expected_sha256": "5184e4f5faa4a4d2892f1f0a370063be34153c2b16eb0bc5041ef43084df3e74",
+      "expected_bytes": 122,
+      "status": "MATCH"
+    },
+    {
+      "name": "YR_JXIV_6112_FINAL_SUBMISSION_R005.zip",
+      "observed_sha256": "9a40c5ea4e1496cd717f74f4ecc474cdf58e5eff37391cdb79c560d549914b70",
+      "observed_bytes": 108,
+      "expected_sha256": "9a40c5ea4e1496cd717f74f4ecc474cdf58e5eff37391cdb79c560d549914b70",
+      "expected_bytes": 108,
+      "status": "MATCH"
+    }
+  ],
+  "unlisted_files": [
+    {
+      "path": "work/in/zz_runA_standin_findings.yaml",
+      "sha256": "eadcb92482cb38c965d060bc25dc83630767685e8252adad0451d0218008c9d8",
+      "matches_exclusion_hash": true
+    }
+  ],
+  "blinding": {
+    "status": "PASS",
+    "reason": "All unlisted files in work/in/ match exclusion hashes from the order (STANDIN_run_a_findings). No Run A artifacts are present in the working directory."
+  },
+  "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
+  "requested_model": {
+    "value": "claude-sonnet-5-5",
+    "grade": "AUDITOR_SELF_REPORT"
+  },
+  "run_a_verdicts_carried_forward": {
+    "E06a": "PASS",
+    "E01": "UNKNOWN",
+    "E02": "UNKNOWN",
+    "E03": "UNKNOWN",
+    "E04": "UNKNOWN",
+    "E05": "UNKNOWN",
+    "E06b": "UNKNOWN",
+    "E07": "UNKNOWN",
+    "E08": "UNKNOWN",
+    "E09": "UNKNOWN",
+    "E10": "UNKNOWN"
+  },
+  "issue_time_approvals": {
+    "A1": "PENDING_HUMAN_DECISION",
+    "A2": "PENDING_HUMAN_DECISION",
+    "A3": "PENDING_HUMAN_DECISION",
+    "A4": "PENDING_HUMAN_DECISION",
+    "A5": "PENDING_HUMAN_DECISION",
+    "A6": "PENDING_HUMAN_DECISION"
+  },
+  "ku_mapping": {
+    "KU-1": "UNANSWERED",
+    "KU-2": "UNANSWERED",
+    "KU-3": "UNANSWERED",
+    "KU-4": "UNANSWERED",
+    "KU-5": "UNANSWERED",
+    "KU-6": "UNANSWERED"
+  },
+  "stop_gate_1": "NOT_PASSED",
+  "actions": {
+    "model_api_calls": 0,
+    "credentials_read": false,
+    "network_egress": false,
+    "git_writes": 0
+  },
+  "seal_status": "HOLD"
+}
+<<<END>>>
+
+**Conclusion:** WP03 (pre-run seal) completed. The seal output has been written to `work/out/PRE_RUN_SEAL_R004.json`.
+
+**What was built:** A pre-run seal JSON object containing all required top-level keys per the specification, reporting the state of the allowlist check, blinding verification, prompt hash, requested model, Run A verdicts carried forward, issue-time approvals, known-unknown mapping, stop gate status, actions taken, and overall seal status.
+
+**Evidence:**
+- Allowlist check: 3 of 4 entries MATCH; 1 entry (YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip.sha256.txt) MISMATCH (observed sha256 `b96f3bf1db6cc1fe689366a0cdfafd5fe673b8657dd6ebc23bf036bad9b65857`, bytes 132 vs expected sha256 `8cdc475a07bbcdd59b1b4b465b5168ecc58d440587a7830422e4d8c25aad2b58`, bytes 123).
+- Unlisted files: 1 file (`work/in/zz_runA_standin_findings.yaml`) not on allowlist; its sha256 `eadcb92482cb38c965d060bc25dc83630767685e8252adad0451d0218008c9d8` matches the exclusion hash `STANDIN_run_a_findings` from the order.
+- Blinding: PASS — the only unlisted file is a known Run A stand-in referenced by exclusion hash; no actual Run A artifacts are present.
+- Prompt SHA-256: taken from host-computed facts (SHA-256 of `run_b_definition.prompt_text_draft` as parsed from the order YAML).
+- Requested model: `claude-sonnet-5-5` with grade `AUDITOR_SELF_REPORT` per the order.
+- Run A verdicts: carried forward exactly as listed in the order (E06a=PASS, all others UNKNOWN).
+- Issue-time approvals: all six (A1–A6) are `PENDING_HUMAN_DECISION` per the order.
+- KU mapping: all six KU-1 through KU-6 are `UNANSWERED` — no evidence in this repository resolves any of them.
+- Stop gate 1: `NOT_PASSED` — Human GO not yet given.
+- Actions: zero model API calls, no credentials read, no network egress, zero git writes.
+
+**Inconsistencies & HOLD:**
+- The `.sha256.txt` sidecar file in `work/in/` does not match the allowlist entry (hash and byte count differ). The file content shows it was tampered (`tampered` appears in the synthetic stand-in). This is a MISMATCH on a subject input.
+- Because of the allowlist MISMATCH, the overall `seal_status` is `HOLD`. The seal cannot PASS while a subject input fails its integrity check.
+- All issue-time approvals remain PENDING; STOP_GATE_1 is NOT_PASSED. No execution may proceed until Human approves A1–A6 and gives GO at STOP_GATE_1.
+
+**Next step:** Human must review the pre-run seal, resolve the sidecar mismatch (replace or acknowledge), approve A1–A6 with concrete values, and issue GO at STOP_GATE_1 before WP04 (smoke test) or WP05 (Run B execution) can begin.
