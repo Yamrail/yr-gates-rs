@@ -1,0 +1,281 @@
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead, Write};
+
+const ONE: i64 = 4294967296; // 2^32
+const HALF: i64 = 2147483648; // 2^31
+const K135: i64 = 5798205849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE; // 240 * 2^32 = 1030792151040
+const X_LIMIT: i64 = 125 * ONE; // 125 * 2^32 = 536870912000
+
+#[derive(Debug, Clone, Copy)]
+enum CompError {
+    Overflow,
+    DivZero,
+}
+
+fn qmul(a: i64, b: i64) -> Result<i64, CompError> {
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let prod = a128 * b128;
+    let div = prod / (ONE as i128); // truncates toward zero
+    if div < i64::MIN as i128 || div > i64::MAX as i128 {
+        Err(CompError::Overflow)
+    } else {
+        Ok(div as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, CompError> {
+    if b == 0 {
+        return Err(CompError::DivZero);
+    }
+    let a128 = a as i128;
+    let numerator = a128 * (ONE as i128);
+    let div = numerator / (b as i128); // truncates toward zero
+    if div < i64::MIN as i128 || div > i64::MAX as i128 {
+        Err(CompError::Overflow)
+    } else {
+        Ok(div as i64)
+    }
+}
+
+struct Ctx {
+    overflow: bool,
+}
+
+impl Ctx {
+    fn new() -> Self {
+        Ctx { overflow: false }
+    }
+    fn qmul(&mut self, a: i64, b: i64) -> i64 {
+        match qmul(a, b) {
+            Ok(v) => v,
+            Err(CompError::Overflow) => { self.overflow = true; 0 }
+            Err(CompError::DivZero) => { self.overflow = true; 0 }
+        }
+    }
+    fn qdiv(&mut self, a: i64, b: i64) -> i64 {
+        match qdiv(a, b) {
+            Ok(v) => v,
+            Err(CompError::Overflow) => { self.overflow = true; 0 }
+            Err(CompError::DivZero) => { self.overflow = true; 0 }
+        }
+    }
+    fn ck_add(&mut self, a: i64, b: i64) -> i64 {
+        match a.checked_add(b) {
+            Some(v) => v,
+            None => { self.overflow = true; 0 }
+        }
+    }
+    fn ck_sub(&mut self, a: i64, b: i64) -> i64 {
+        match a.checked_sub(b) {
+            Some(v) => v,
+            None => { self.overflow = true; 0 }
+        }
+    }
+    fn ck_mul(&mut self, a: i64, b: i64) -> i64 {
+        match a.checked_mul(b) {
+            Some(v) => v,
+            None => { self.overflow = true; 0 }
+        }
+    }
+    fn check(self) -> Result<(), CompError> {
+        if self.overflow { Err(CompError::Overflow) } else { Ok(()) }
+    }
+}
+
+fn parse_i64_token(tokens: &[&str], idx: usize) -> Result<i64, String> {
+    tokens.get(idx).ok_or_else(|| "ERR SYNTAX".to_string())?
+        .parse::<i64>().map_err(|_| "ERR SYNTAX".to_string())
+}
+
+fn process_line(line: &str) -> String {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    if tokens.is_empty() {
+        return "ERR SYNTAX".to_string();
+    }
+
+    match tokens[0] {
+        "QMUL" => {
+            if tokens.len() != 3 { return "ERR SYNTAX".to_string(); }
+            let a = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let b = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            match qmul(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(CompError::Overflow) => "ERR OVERFLOW".to_string(),
+                Err(CompError::DivZero) => "ERR DIV_ZERO".to_string(),
+            }
+        }
+        "QDIV" => {
+            if tokens.len() != 3 { return "ERR SYNTAX".to_string(); }
+            let a = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let b = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            match qdiv(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(CompError::Overflow) => "ERR OVERFLOW".to_string(),
+                Err(CompError::DivZero) => "ERR DIV_ZERO".to_string(),
+            }
+        }
+        "LAUNCH_REJECT" => {
+            if tokens.len() != 6 { return "ERR SYNTAX".to_string(); }
+            let f0 = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let u = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            let mg = match parse_i64_token(&tokens, 3) { Ok(v) => v, Err(e) => return e };
+            let cos0 = match parse_i64_token(&tokens, 4) { Ok(v) => v, Err(e) => return e };
+            let mus0 = match parse_i64_token(&tokens, 5) { Ok(v) => v, Err(e) => return e };
+            let mut ctx = Ctx::new();
+            let u_scaled = ctx.ck_mul(u, ONE);
+            let divisor = ctx.ck_mul(100, ONE);
+            let u_div_100 = ctx.qdiv(u_scaled, divisor);
+            let tmp1 = ctx.qmul(f0, u_div_100);
+            let lhs = ctx.qmul(tmp1, K135);
+            let tmp2 = ctx.qmul(mg, cos0);
+            let rhs = ctx.qmul(tmp2, mus0);
+            if let Err(CompError::Overflow) = ctx.check() {
+                return "ERR OVERFLOW".to_string();
+            }
+            if lhs <= rhs {
+                "OK REJECT".to_string()
+            } else {
+                "OK NO_PROOF".to_string()
+            }
+        }
+        "RETREAT_PROOF" => {
+            if tokens.len() != 10 { return "ERR SYNTAX".to_string(); }
+            let b0 = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let w0p = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            let cp = match parse_i64_token(&tokens, 3) { Ok(v) => v, Err(e) => return e };
+            let bx = match parse_i64_token(&tokens, 4) { Ok(v) => v, Err(e) => return e };
+            let wtp = match parse_i64_token(&tokens, 5) { Ok(v) => v, Err(e) => return e };
+            let t = match parse_i64_token(&tokens, 6) { Ok(v) => v, Err(e) => return e };
+            let m = match parse_i64_token(&tokens, 7) { Ok(v) => v, Err(e) => return e };
+            let v = match parse_i64_token(&tokens, 8) { Ok(v) => v, Err(e) => return e };
+            let x = match parse_i64_token(&tokens, 9) { Ok(v) => v, Err(e) => return e };
+            let mut ctx = Ctx::new();
+            let qmul_cp_T = ctx.qmul(cp, T);
+            let r1 = ctx.ck_add(w0p, qmul_cp_T);
+            let v2 = ctx.qmul(v, v);
+            let mv2 = ctx.qmul(m, v2);
+            let kin = ctx.qmul(mv2, HALF);
+            let T_minus_t = ctx.ck_sub(T, t);
+            let cp_T_minus_t = ctx.qmul(cp, T_minus_t);
+            let wtp_plus = ctx.ck_add(wtp, cp_T_minus_t);
+            let r2 = ctx.ck_add(wtp_plus, kin);
+            if let Err(CompError::Overflow) = ctx.check() {
+                return "ERR OVERFLOW".to_string();
+            }
+            if b0 > r1 && bx > r2 && x < X_LIMIT {
+                "OK ACCEPTED".to_string()
+            } else {
+                "OK REFUSED".to_string()
+            }
+        }
+        "ACHIEVE" => {
+            if tokens.len() != 4 { return "ERR SYNTAX".to_string(); }
+            let c = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let a = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            let n = match parse_i64_token(&tokens, 3) { Ok(v) => v, Err(e) => return e };
+            if n == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+            if c < 0 || a < 0 || n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let s = match c.checked_add(a) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            if s > n {
+                return "ERR RANGE".to_string();
+            }
+            format!("OK {} {}", s, n)
+        }
+        "WITHIN_MARGIN" => {
+            if tokens.len() != 7 { return "ERR SYNTAX".to_string(); }
+            let c1 = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let a1 = match parse_i64_token(&tokens, 2) { Ok(v) => v, Err(e) => return e };
+            let n1 = match parse_i64_token(&tokens, 3) { Ok(v) => v, Err(e) => return e };
+            let c3 = match parse_i64_token(&tokens, 4) { Ok(v) => v, Err(e) => return e };
+            let a3 = match parse_i64_token(&tokens, 5) { Ok(v) => v, Err(e) => return e };
+            let n3 = match parse_i64_token(&tokens, 6) { Ok(v) => v, Err(e) => return e };
+            if n1 == 0 || n3 == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+            let s1 = match c1.checked_add(a1) { Some(v) => v, None => return "ERR OVERFLOW".to_string() };
+            let s3 = match c3.checked_add(a3) { Some(v) => v, None => return "ERR OVERFLOW".to_string() };
+            let s1_128 = s1 as i128;
+            let s3_128 = s3 as i128;
+            let n1_128 = n1 as i128;
+            let n3_128 = n3 as i128;
+            let left = (s3_128 * n1_128 - s1_128 * n3_128).abs() * 100;
+            let right = 5 * n1_128 * n3_128;
+            if left <= right {
+                "OK WITHIN".to_string()
+            } else {
+                "OK OUTSIDE".to_string()
+            }
+        }
+        "SCORE_FALSE_ABORT" => {
+            if tokens.len() != 2 { return "ERR SYNTAX".to_string(); }
+            let n = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            if n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let s = match (-450000i64).checked_mul(n) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            format!("OK {}", s)
+        }
+        "TURN_CHECK" => {
+            if tokens.len() != 2 { return "ERR SYNTAX".to_string(); }
+            let k = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            if k < 0 || k > 480 {
+                return "ERR TURN_BOUND".to_string();
+            }
+            let raw = match k.checked_mul(HALF) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            format!("OK {}", raw)
+        }
+        "SEED_REGIME" => {
+            if tokens.len() != 2 { return "ERR SYNTAX".to_string(); }
+            let s = match parse_i64_token(&tokens, 1) { Ok(v) => v, Err(e) => return e };
+            let regime = if (0..=127).contains(&s) {
+                "A_DEV"
+            } else if (50_000_000..=50_001_023).contains(&s) {
+                "A_SCORE"
+            } else if (1_000..=1_127).contains(&s) {
+                "B_DEV"
+            } else if (52_000_000..=52_000_255).contains(&s) {
+                "B_SCORE"
+            } else if (2_000..=2_127).contains(&s) {
+                "C_DEV"
+            } else if (53_000_000..=53_000_255).contains(&s) {
+                "C_SCORE"
+            } else {
+                "UNLISTED"
+            };
+            format!("OK {}", regime)
+        }
+        _ => "ERR UNKNOWN_CMD".to_string(),
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut stdout = stdout.lock();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let output = process_line(&line);
+        if let Err(_) = writeln!(stdout, "{}", output) {
+            break;
+        }
+    }
+}
+<<<END>>>
