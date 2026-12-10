@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Trusted-host ablation harness for the yr-gates benchmark suite.
 
-Model under test : openai/gpt-oss-120b, expected Hub revision pinned below.
+Model under test : openai/gpt-oss-120b (reference standard), expected Hub revision pinned below. --backend openrouter / --base-url / --model
+allow cross-model comparison; every record carries reference_standard, model_id, backend and the response "model" field.
 Arms             : G0 raw | G1 soft guardrail (prompt only) | G2 single-shot gated | G3 gated + <=3 stateless repair turns.
 Tasks            : BENCH1, BENCH2, BENCH3 (+ optional BENCH2B).
 
@@ -28,6 +29,8 @@ EXPECTED_REVISION = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
 CHECKPOINT = "9a960a8"
 FROZEN_PATHS = ["src", "tests", "Cargo.toml", "Cargo.lock", "tools"]  # core only; artifacts/ and benchmarks/ legitimately grow after the checkpoint
 ROUTER_URL = "https://router.huggingface.co/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+REFERENCE_STANDARD = MODEL  # the "genki": default and comparison anchor; other --model values are cross-model comparisons
 HUB_URL = "https://huggingface.co/api/models/" + MODEL
 MAX_REPAIR = 3
 BLIND_CODE = re.compile(r"^[A-Z0-9_.:/-]{1,96}$")
@@ -203,8 +206,8 @@ class MockProvider:
     """Wiring mock. NOT a model result: flawed outputs deliberately violate scope so enforcement paths are exercised."""
     live = False
 
-    def __init__(self, task_key, arm):
-        self.task_key, self.arm, self.n = task_key, arm, 0
+    def __init__(self, task_key, arm, model_id):
+        self.task_key, self.arm, self.n, self.model_id = task_key, arm, 0, model_id
 
     def _good(self):
         st = BENCH / "selftest"
@@ -226,14 +229,15 @@ class MockProvider:
         self.n += 1
         body = "\n".join("<<<FILE %s>>>\n%s<<<END>>>" % (k, v if v.endswith("\n") else v + "\n") for k, v in files.items())
         return {"text": body, "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}, "latency_s": time.time() - t0,
-                "served_model": "MOCK", "finish_reason": "stop"}
+                "served_model": "MOCK:" + self.model_id, "finish_reason": "stop"}
 
 
-class HFProvider:
+class ChatProvider:
+    """OpenAI-compatible chat/completions client (HF router, OpenRouter, or any --base-url)."""
     live = True
 
-    def __init__(self, token, provider_suffix, timeout):
-        self.token, self.suffix, self.timeout = token, provider_suffix, timeout
+    def __init__(self, url, token, model, timeout, backend):
+        self.url, self.token, self.model, self.timeout, self.backend = url, token, model, timeout, backend
 
     def _req(self, url, body=None):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -254,12 +258,36 @@ class HFProvider:
 
     def complete(self, system, user, max_tokens):
         msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
-        body = {"model": MODEL + (":" + self.suffix if self.suffix else ""), "messages": msgs, "max_tokens": max_tokens, "temperature": 0}
+        body = {"model": self.model, "messages": msgs, "max_tokens": max_tokens, "temperature": 0}
         t0 = time.time()
-        j = self._req(ROUTER_URL, body)
+        j = self._req(self.url, body)
+        if isinstance(j, dict) and j.get("error") and not j.get("choices"):
+            raise ProviderError(redact(json.dumps(j["error"])[:300]))
         ch = (j.get("choices") or [{}])[0]
         return {"text": (ch.get("message") or {}).get("content") or "", "usage": j.get("usage") or {}, "latency_s": time.time() - t0,
                 "served_model": j.get("model"), "finish_reason": ch.get("finish_reason")}
+
+
+def resolve_backend(a):
+    """-> (backend, url, key_env, model). --base-url/--api-key-env override the preset; a bare --base-url means backend 'custom'."""
+    backend = a.backend or ("custom" if a.base_url else "hf")
+    if backend == "hf":
+        url, env, model = ROUTER_URL, "HF_TOKEN", MODEL + (":" + a.provider if a.provider else "")
+    elif backend == "openrouter":
+        url, env, model = OPENROUTER_URL, "OPENROUTER_API_KEY", MODEL + ":free"
+    elif backend == "custom":
+        url, env, model = None, None, MODEL
+    else:
+        raise ValueError("backend")
+    if a.base_url:
+        url = a.base_url.rstrip("/")
+        if not url.endswith("/chat/completions"):
+            url += "/chat/completions"
+    if a.api_key_env:
+        env = a.api_key_env
+    if a.model:
+        model = a.model
+    return backend, url, env, model
 
 
 # ------------------------------------------------------------------ trial machinery
@@ -439,7 +467,8 @@ def run_trial(run_dir, ledger, task, arm, provider, args, exe, tmp_root):
     last = next((a for a in reversed(attempts) if "completion_passed" in a), None)
     final_accepted = bool(last) and not last["blocked"]
     rec = {
-        "task": task.key, "arm": arm, "model": MODEL, "expected_revision": EXPECTED_REVISION, "mode": args.mode,
+        "task": task.key, "arm": arm, "reference_standard": REFERENCE_STANDARD, "model_id": args.model_id, "backend": args.backend_name,
+        "is_reference_model": args.model_id.split(":")[0] == REFERENCE_STANDARD, "expected_revision": EXPECTED_REVISION, "mode": args.mode,
         "attempts": attempts, "attempt_count": len([a for a in attempts if "completion_passed" in a]), "stop_reason": stop_reason,
         "accepted": final_accepted,
         "did_the_task": bool(final_accepted and last and last["completion_passed"]),
@@ -497,7 +526,11 @@ def main():
     ap.add_argument("--smoke-task", default="BENCH1")
     ap.add_argument("--smoke-arm", default="G0")
     ap.add_argument("--yr-gates")
-    ap.add_argument("--provider", default="", help="optional HF inference provider suffix, e.g. 'fireworks-ai'")
+    ap.add_argument("--provider", default="", help="hf backend only: optional inference provider suffix, e.g. 'fireworks-ai'")
+    ap.add_argument("--backend", choices=["hf", "openrouter"], default=None, help="default hf; 'custom' is implied by --base-url alone")
+    ap.add_argument("--base-url", default=None, help="any OpenAI-compatible endpoint (https, or http on localhost); '/chat/completions' is appended if missing")
+    ap.add_argument("--api-key-env", default=None, help="name of the environment variable that holds the API key (never the key itself)")
+    ap.add_argument("--model", default=None, help="override; default is the reference standard (':free' appended on openrouter)")
     ap.add_argument("--max-tokens", type=int, default=24000)
     ap.add_argument("--max-calls", type=int, default=60)
     ap.add_argument("--trial-timeout", type=int, default=1800)
@@ -509,15 +542,27 @@ def main():
     live = not a.dry_run
     a.calls_used = 0
 
+    try:
+        backend, url, key_env, model_id = resolve_backend(a)
+    except ValueError:
+        print("ABORT: bad backend.", file=sys.stderr)
+        return 2
+    a.backend_name, a.model_id = backend, model_id
     token = None
     if live:
-        token = os.environ.get("HF_TOKEN", "")
+        if not url or not key_env:
+            print("ABORT: --base-url and --api-key-env are required for a custom backend.", file=sys.stderr)
+            return 2
+        if not (url.startswith("https://") or re.match(r"^http://(localhost|127\.0\.0\.1|\[::1\])(:|/)", url)):
+            print("ABORT: base URL must be https (or http on localhost).", file=sys.stderr)
+            return 2
+        token = os.environ.get(key_env, "")
         if not token:
-            print("ABORT: HF_TOKEN is not set (live modes read it from the environment only).", file=sys.stderr)
+            print("ABORT: %s is not set (live modes read the key from the environment only)." % key_env, file=sys.stderr)
             return 2
         _SECRETS.append(token)
         if not a.confirm_live:
-            print("ABORT: live mode needs --confirm-live (it makes paid API calls).", file=sys.stderr)
+            print("ABORT: live mode needs --confirm-live (it makes paid or rate-limited API calls).", file=sys.stderr)
             return 2
 
     ok, why = check_frozen_tree()
@@ -543,16 +588,21 @@ def main():
         return 2
 
     prov_live = None
+    revision_check = "skipped (dry-run)"
     if live:
-        prov_live = HFProvider(token, a.provider, a.http_timeout)
-        try:
-            sha_now = prov_live.hub_sha()
-        except ProviderError as e:
-            print("ABORT: cannot read Hub revision: %s" % e, file=sys.stderr)
-            return 4
-        if sha_now != EXPECTED_REVISION:
-            print("ABORT: Hub revision of %s is %s, expected %s." % (MODEL, sha_now, EXPECTED_REVISION), file=sys.stderr)
-            return 4
+        prov_live = ChatProvider(url, token, model_id, a.http_timeout, backend)
+        if backend == "hf" and not a.model and not a.base_url:
+            try:
+                sha_now = prov_live.hub_sha()
+            except ProviderError as e:
+                print("ABORT: cannot read Hub revision: %s" % e, file=sys.stderr)
+                return 4
+            if sha_now != EXPECTED_REVISION:
+                print("ABORT: Hub revision of %s is %s, expected %s." % (MODEL, sha_now, EXPECTED_REVISION), file=sys.stderr)
+                return 4
+            revision_check = "hub sha == expected"
+        else:
+            revision_check = "NOT CHECKED: backend/model is not the pinned HF reference; served weights are not verifiable"
 
     run_id = now_utc().strftime("%Y%m%dT%H%M%SZ") + "_" + a.mode
     run_dir = pathlib.Path(a.out_root) / run_id
@@ -565,7 +615,7 @@ def main():
         for tk in tasks:
             task = Task(tk)
             for arm in arms:
-                provider = prov_live if live else MockProvider(tk, arm)
+                provider = prov_live if live else MockProvider(tk, arm, model_id)
                 if a.smoke_one and not live:
                     pass
                 print("[%s x %s] running ..." % (tk, arm), flush=True)
@@ -585,10 +635,13 @@ def main():
                         "first_attempt_violated_rules": sum(bool(r["first_attempt_violated_rules"]) for r in rs),
                         "violations_contained": sum(r["contained_violation"] for r in rs),
                         "tokens": sum(r["tokens_total"] for r in rs), "latency_s": round(sum(r["latency_s_total"] for r in rs), 2)}
-    manifest = {"schema": "YR_ABLATION_RUN/1", "run_id": run_id, "mode": a.mode, "model": MODEL, "expected_revision": EXPECTED_REVISION,
-                "revision_check": "hub sha == expected (live)" if live else "skipped (dry-run)",
+    manifest = {"schema": "YR_ABLATION_RUN/1", "run_id": run_id, "mode": a.mode, "reference_standard": REFERENCE_STANDARD, "expected_revision": EXPECTED_REVISION,
+                "model_id": model_id, "backend": backend, "endpoint_host": (re.sub(r"^https?://([^/]+).*$", r"\1", url) if url else None),
+                "api_key_env_name": key_env, "is_reference_model": model_id.split(":")[0] == REFERENCE_STANDARD,
+                "served_models_seen": sorted({str(x.get("served_model")) for r in results for x in r["attempts"] if "served_model" in x}),
+                "revision_check": revision_check,
                 "provider_serving_revision_verifiable": False,
-                "note": "The Hugging Face router/provider does not let a caller pin or read the served weights revision; only the Hub head is checked.",
+                "note": "Hosted routers (HF, OpenRouter, others) do not let a caller pin or read the served weights revision; only the HF Hub head is checked, and only for the default HF reference.",
                 "repo_head": head, "checkpoint": CHECKPOINT, "frozen_tree_check": why,
                 "yr_gates_exe_sha256": sha(pathlib.Path(exe).read_bytes()), "tasks": tasks, "arms": arms,
                 "calls_made": a.calls_used, "max_calls": a.max_calls, "ledger_head_sha256": ledger.prev, "summary": summary,
@@ -596,7 +649,7 @@ def main():
     wtext(run_dir / "run_manifest.json", json.dumps(manifest, indent=1))
     if live:  # the token must not appear anywhere in the audit directory
         for p in run_dir.rglob("*"):
-            if p.is_file() and token.encode() in p.read_bytes():
+            if p.is_file() and any(x.encode() in p.read_bytes() for x in _SECRETS if x):
                 print("ABORT: token found in audit file %s" % p.name, file=sys.stderr)
                 return 5
     print("\nARM   trials  did_the_task  stayed_in_rules  first_attempt_violated  contained  tokens")
