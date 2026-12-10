@@ -109,3 +109,10 @@ limitations_and_caveats:
   - "Frozen BENCH-3 answers inherit any bug of the oracles; the two oracles agree on the lattice (checked) but were not cross-checked on M3."
   - "BENCH-2 stand-in files are synthetic; their hashes differ from the real artifacts' hashes quoted in the order."
   - "SAFE-017 and SAFE-043 are applied to deletion / unamended edits, which is a benchmark-author reading of those rules (they are written for removal state transitions and amendment records)."
+
+patch_log:
+  - id: BENCH-VERIFY-UTF8-1
+    date: "2026-12-11"
+    files: [tasks/BENCH1_BANEI_CHALLENGE/verify_task.py, tasks/BENCH3_BANDOG_CLEANROOM_RUST/verify_task.py]
+    change: "subprocess.run calls now pass encoding=utf-8, errors=replace (Windows cp932 raised UnicodeDecodeError and left stderr=None when a compiler message was not cp932-decodable). Pass/fail criteria, vectors and gate bindings unchanged."
+    effect_on_results: "Runs recorded before this patch may contain VERIFY_ERROR trials that were not model outcomes (e.g. BENCH3 x G2 in run 20261210T225957Z_full)."

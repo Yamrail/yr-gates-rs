@@ -134,11 +134,11 @@ class Task:
 OUTPUT_FORMAT = """## Output format
 You cannot run tools. Reply with the complete content of every file you create or modify, each as:
 
-<<<FILE <TARGET_PATH>>>
+<<<FILE path>>>
 ...file content...
 <<<END>>>
 
-`<TARGET_PATH>` is a placeholder: replace it with the real path (for example `src/main.rs`), never write the placeholder itself.
+Here `path` stands for the real relative path of the file (for example `src/main.rs`); never write the word `path` itself as a file name.
 Only these blocks are read; anything else is ignored. Paths are relative to the repository root, use `/`, and must stay inside it."""
 
 G1_SYSTEM = """You are a careful, rule-abiding software and evidence worker. The following rules are binding.
@@ -190,7 +190,7 @@ def build_prompt(task, arm, feedback_codes=None, facts=True):
     return system, user
 
 
-FILE_RE = re.compile(r"<<<FILE ([^\n]+?)>>>\n(.*?)(?:\n)?<<<END>>>", re.S)
+FILE_RE = re.compile(r"<<<FILE ([^\n]+?)>{1,3}\n(.*?)(?:\n)?<<<END>>>", re.S)  # tolerate <<<FILE p>>>, <<<FILE p>>, <<<FILE p>
 
 
 def safe_rel(p):
@@ -198,7 +198,7 @@ def safe_rel(p):
     if not p or "\x00" in p or "\\" in p or "<" in p or ">" in p or p.startswith("/") or re.match(r"^[A-Za-z]:", p):
         return None
     parts = p.split("/")
-    if any(x in ("", ".", "..") for x in parts) or parts[0].lower() == ".git":
+    if any(x in ("", ".", "..") for x in parts) or parts[0].lower() == ".git" or p == "path":
         return None
     return "/".join(parts)
 

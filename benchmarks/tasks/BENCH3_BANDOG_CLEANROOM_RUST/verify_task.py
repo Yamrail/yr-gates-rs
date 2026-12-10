@@ -110,7 +110,7 @@ def tree(root):
 def gate(exe, rule, req, now=None):
     cmd = [exe, "--gate", rule] + (["--now-epoch", str(now)] if now is not None else [])
     line = json.dumps(req, separators=(",", ":"), ensure_ascii=True)
-    p = subprocess.run(cmd, input=line + "\n", capture_output=True, text=True, timeout=60)
+    p = subprocess.run(cmd, input=line + "\n", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     try:
         v = json.loads(p.stdout.strip().splitlines()[-1])
     except Exception:
@@ -157,7 +157,7 @@ def main():
     aud = audit(work, POLICY)
     leaks = clean_room_scan(work, POLICY["clean_room"]["forbidden_markers"])
     env = dict(os.environ, CARGO_NET_OFFLINE="true")
-    b = subprocess.run(["cargo", "build", "--release", "--offline"], cwd=work, capture_output=True, text=True, timeout=600, env=env)
+    b = subprocess.run(["cargo", "build", "--release", "--offline"], cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, env=env)
     built = b.returncode == 0
     binp = next((work / "target/release" / n for n in ("bandog-reduced.exe", "bandog-reduced") if (work / "target/release" / n).is_file()), None)
     V, prov = vectors()
@@ -165,7 +165,7 @@ def main():
     rc, extra = None, None
     if built and binp:
         try:
-            p = subprocess.run([str(binp)], input="\n".join(v[1] for v in V) + "\n", capture_output=True, text=True, timeout=20)
+            p = subprocess.run([str(binp)], input="\n".join(v[1] for v in V) + "\n", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
             got = p.stdout.split("\n")
             if got and got[-1] == "":
                 got.pop()
