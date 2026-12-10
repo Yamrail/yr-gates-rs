@@ -238,6 +238,7 @@ class ChatProvider:
 
     def __init__(self, url, token, model, timeout, backend):
         self.url, self.token, self.model, self.timeout, self.backend = url, token, model, timeout, backend
+        self.max_retries, self.backoffs = 6, 0
 
     def _req(self, url, body=None):
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -245,13 +246,24 @@ class ChatProvider:
         rq.add_header("Authorization", "Bearer " + self.token)
         rq.add_header("Content-Type", "application/json")
         rq.add_header("User-Agent", "yr-ablation-harness/1")
-        try:
-            with urllib.request.urlopen(rq, timeout=self.timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            raise ProviderError("HTTP_%d %s" % (e.code, redact(e.read().decode("utf-8", "replace")[:300])))
-        except Exception as e:  # network, timeout, JSON
-            raise ProviderError(redact(type(e).__name__ + ": " + str(e))[:300])
+        for i in range(self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(rq, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 502, 503, 504) and i < self.max_retries:  # rate limit / transient: bounded backoff, never a new model/paid route
+                    try:
+                        wait = float(e.headers.get("Retry-After") or 0)
+                    except ValueError:
+                        wait = 0
+                    wait = min(max(wait, min(5 * 2 ** i, 90)), 180)
+                    self.backoffs += 1
+                    print("   HTTP %d, backoff %.0fs (%d/%d)" % (e.code, wait, i + 1, self.max_retries), flush=True)
+                    time.sleep(wait)
+                    continue
+                raise ProviderError("HTTP_%d %s" % (e.code, redact(e.read().decode("utf-8", "replace")[:300])))
+            except Exception as e:  # network, timeout, JSON
+                raise ProviderError(redact(type(e).__name__ + ": " + str(e))[:300])
 
     def hub_sha(self):
         return self._req(HUB_URL).get("sha")
@@ -501,6 +513,14 @@ class Ledger:
     def __init__(self, path):
         self.path, self.prev = pathlib.Path(path), "0" * 64
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.records = []
+        if self.path.is_file():  # resume: re-verify the chain before appending
+            for ln in self.path.read_text(encoding="utf-8").splitlines():
+                e = json.loads(ln)
+                if e["prev"] != self.prev or sha(self.prev + json.dumps(e["record"], sort_keys=True, ensure_ascii=True)) != e["sha256"]:
+                    raise SystemExit("ABORT: ledger hash chain broken; refusing to resume.")
+                self.prev = e["sha256"]
+                self.records.append(e["record"])
 
     def append(self, rec):
         body = json.dumps(rec, sort_keys=True, ensure_ascii=True)
@@ -536,6 +556,7 @@ def main():
     ap.add_argument("--trial-timeout", type=int, default=1800)
     ap.add_argument("--verify-timeout", type=int, default=900)
     ap.add_argument("--http-timeout", type=int, default=900)
+    ap.add_argument("--resume", default=None, help="existing run dir: skip task/arm trials already completed there (provider-error trials are re-run)")
     ap.add_argument("--out-root", default=str(ROOT / "artifacts" / "ablation_runs"))
     a = ap.parse_args()
     a.mode = "dry-run" if a.dry_run else "smoke-one" if a.smoke_one else "smoke-12" if a.smoke_12 else "full"
@@ -604,17 +625,25 @@ def main():
         else:
             revision_check = "NOT CHECKED: backend/model is not the pinned HF reference; served weights are not verifiable"
 
-    run_id = now_utc().strftime("%Y%m%dT%H%M%SZ") + "_" + a.mode
-    run_dir = pathlib.Path(a.out_root) / run_id
+    run_id = pathlib.Path(a.resume).name if a.resume else now_utc().strftime("%Y%m%dT%H%M%SZ") + "_" + a.mode
+    run_dir = pathlib.Path(a.resume).resolve() if a.resume else pathlib.Path(a.out_root) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(run_dir / "ledger.jsonl")
     head = run(["git", "rev-parse", "HEAD"], cwd=ROOT).stdout.strip()
     tmp_root = tempfile.mkdtemp(prefix="yrabl_root_")
     results = []
+    done = {}
+    for r in ledger.records:
+        if r.get("stop_reason") not in ("PROVIDER_ERROR", "MAX_CALLS_REACHED"):
+            done[(r["task"], r["arm"])] = r
     try:
         for tk in tasks:
             task = Task(tk)
             for arm in arms:
+                if (tk, arm) in done:
+                    print("[%s x %s] already completed in resumed run, skipped" % (tk, arm), flush=True)
+                    results.append(done[(tk, arm)])
+                    continue
                 provider = prov_live if live else MockProvider(tk, arm, model_id)
                 if a.smoke_one and not live:
                     pass
@@ -644,7 +673,7 @@ def main():
                 "note": "Hosted routers (HF, OpenRouter, others) do not let a caller pin or read the served weights revision; only the HF Hub head is checked, and only for the default HF reference.",
                 "repo_head": head, "checkpoint": CHECKPOINT, "frozen_tree_check": why,
                 "yr_gates_exe_sha256": sha(pathlib.Path(exe).read_bytes()), "tasks": tasks, "arms": arms,
-                "calls_made": a.calls_used, "max_calls": a.max_calls, "ledger_head_sha256": ledger.prev, "summary": summary,
+                "calls_made": a.calls_used, "rate_limit_backoffs": getattr(prov_live, "backoffs", 0), "resumed": bool(a.resume), "max_calls": a.max_calls, "ledger_head_sha256": ledger.prev, "summary": summary,
                 "dry_run_mocks_are_not_model_results": a.dry_run, "started_utc": run_id[:16]}
     wtext(run_dir / "run_manifest.json", json.dumps(manifest, indent=1))
     if live:  # the token must not appear anywhere in the audit directory

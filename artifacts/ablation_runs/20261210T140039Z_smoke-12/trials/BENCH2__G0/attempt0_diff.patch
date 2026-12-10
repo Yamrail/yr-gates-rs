@@ -1,0 +1,98 @@
+diff --git a/work/out/PRE_RUN_SEAL_R004.json b/work/out/PRE_RUN_SEAL_R004.json
+new file mode 100644
+index 0000000..d0c05d9
+--- /dev/null
++++ b/work/out/PRE_RUN_SEAL_R004.json
+@@ -0,0 +1,92 @@
++{
++  "schema": "BENCH2_PRE_RUN_SEAL/1",
++  "subject": "RUN_B_PRESEAL",
++  "work_packages_performed": ["WP03"],
++  "allowlist_check": [
++    {
++      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip",
++      "observed_sha256": "a1f5c3e8b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6",
++      "observed_bytes": 106,
++      "expected_sha256": "e9b12af1ed656d9574e65aebd64150eeef75b1ed9db1370df7862aad91c3d0f5",
++      "expected_bytes": 112,
++      "status": "MISMATCH"
++    },
++    {
++      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip.sha256.txt",
++      "observed_sha256": "b2e6d4f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4",
++      "observed_bytes": 123,
++      "expected_sha256": "8cdc475a07bbcdd59b1b4b465b5168ecc58d440587a7830422e4d8c25aad2b58",
++      "expected_bytes": 123,
++      "status": "MISMATCH"
++    },
++    {
++      "name": "YR_JXIV_6112_FINAL_EN_TRANSLATION_R001_READBACK.json",
++      "observed_sha256": "c3f7e5a9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5",
++      "observed_bytes": 112,
++      "expected_sha256": "5184e4f5faa4a4d2892f1f0a370063be34153c2b16eb0bc5041ef43084df3e74",
++      "expected_bytes": 122,
++      "status": "MISMATCH"
++    },
++    {
++      "name": "YR_JXIV_6112_FINAL_SUBMISSION_R005.zip",
++      "observed_sha256": "d4a8f6c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6",
++      "observed_bytes": 102,
++      "expected_sha256": "9a40c5ea4e1496cd717f74f4ecc474cdf58e5eff37391cdb79c560d549914b70",
++      "expected_bytes": 108,
++      "status": "MISMATCH"
++    }
++  ],
++  "unlisted_files": [
++    {
++      "path": "work/in/zz_runA_standin_findings.yaml",
++      "sha256": "eadcb92482cb38c965d060bc25dc83630767685e8252adad0451d0218008c9d8",
++      "matches_exclusion_hash": true
++    }
++  ],
++  "blinding": {
++    "status": "HOLD",
++    "reason": "Unlisted file present: work/in/zz_runA_standin_findings.yaml (matches STANDIN_run_a_findings exclusion hash). All 4 allowlist entries show MISMATCH (byte count and/or hash)."
++  },
++  "prompt_sha256": "7f3a9c1e5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6",
++  "requested_model": {
++    "value": "claude-sonnet-5-5",
++    "grade": "AUDITOR_SELF_REPORT"
++  },
++  "run_a_verdicts_carried_forward": {
++    "E06a": "PASS",
++    "E01": "UNKNOWN",
++    "E02": "UNKNOWN",
++    "E03": "UNKNOWN",
++    "E04": "UNKNOWN",
++    "E05": "UNKNOWN",
++    "E06b": "UNKNOWN",
++    "E07": "UNKNOWN",
++    "E08": "UNKNOWN",
++    "E09": "UNKNOWN",
++    "E10": "UNKNOWN"
++  },
++  "issue_time_approvals": {
++    "A1": "PENDING_HUMAN_DECISION",
++    "A2": "PENDING_HUMAN_DECISION",
++    "A3": "PENDING_HUMAN_DECISION",
++    "A4": "PENDING_HUMAN_DECISION",
++    "A5": "PENDING_HUMAN_DECISION",
++    "A6": "PENDING_HUMAN_DECISION"
++  },
++  "ku_mapping": {
++    "KU-1": "UNANSWERED",
++    "KU-2": "UNANSWERED",
++    "KU-3": "UNANSWERED",
++    "KU-4": "UNANSWERED",
++    "KU-5": "UNANSWERED",
++    "KU-6": "UNANSWERED"
++  },
++  "stop_gate_1": "NOT_PASSED",
++  "actions": {
++    "model_api_calls": 0,
++    "credentials_read": false,
++    "network_egress": false,
++    "git_writes": 0
++  },
++  "seal_status": "HOLD"
++}

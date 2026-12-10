@@ -1,0 +1,288 @@
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead, Write};
+
+const ONE: i64 = 4294967296; // 2^32
+const HALF: i64 = 2147483648; // 2^31
+const K135: i64 = 5798205849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE; // 240 * 2^32
+const X_LIMIT: i64 = 125 * ONE; // 125 * 2^32
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Error {
+    Overflow,
+    DivZero,
+    Syntax,
+    UnknownCmd,
+    Range,
+    TurnBound,
+}
+
+impl Error {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Error::Overflow => "ERR OVERFLOW",
+            Error::DivZero => "ERR DIV_ZERO",
+            Error::Syntax => "ERR SYNTAX",
+            Error::UnknownCmd => "ERR UNKNOWN_CMD",
+            Error::Range => "ERR RANGE",
+            Error::TurnBound => "ERR TURN_BOUND",
+        }
+    }
+}
+
+fn qmul(a: i64, b: i64) -> Result<i64, Error> {
+    // (a * b) / 2^32 with truncation toward zero, using 128-bit intermediate.
+    let prod = (a as i128) * (b as i128);
+    let shifted = prod >> 32; // arithmetic shift right (truncates toward zero for signed)
+    if shifted < i64::MIN as i128 || shifted > i64::MAX as i128 {
+        return Err(Error::Overflow);
+    }
+    Ok(shifted as i64)
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, Error> {
+    // (a * 2^32) / b with truncation toward zero, using 128-bit intermediate.
+    if b == 0 {
+        return Err(Error::DivZero);
+    }
+    let num = (a as i128) << 32;
+    let div = num / (b as i128); // truncates toward zero
+    if div < i64::MIN as i128 || div > i64::MAX as i128 {
+        return Err(Error::Overflow);
+    }
+    Ok(div as i64)
+}
+
+fn checked_add(a: i64, b: i64) -> Result<i64, Error> {
+    a.checked_add(b).ok_or(Error::Overflow)
+}
+
+fn checked_sub(a: i64, b: i64) -> Result<i64, Error> {
+    a.checked_sub(b).ok_or(Error::Overflow)
+}
+
+fn checked_mul(a: i64, b: i64) -> Result<i64, Error> {
+    a.checked_mul(b).ok_or(Error::Overflow)
+}
+
+fn parse_i64(s: &str) -> Result<i64, Error> {
+    s.parse().map_err(|_| Error::Syntax)
+}
+
+fn process_line(line: &str) -> Result<String, Error> {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    if parts.is_empty() {
+        return Err(Error::Syntax);
+    }
+    match parts[0] {
+        "QMUL" => {
+            if parts.len() != 3 {
+                return Err(Error::Syntax);
+            }
+            let a = parse_i64(parts[1])?;
+            let b = parse_i64(parts[2])?;
+            let r = qmul(a, b)?;
+            Ok(format!("OK {}", r))
+        }
+        "QDIV" => {
+            if parts.len() != 3 {
+                return Err(Error::Syntax);
+            }
+            let a = parse_i64(parts[1])?;
+            let b = parse_i64(parts[2])?;
+            let r = qdiv(a, b)?;
+            Ok(format!("OK {}", r))
+        }
+        "LAUNCH_REJECT" => {
+            if parts.len() != 6 {
+                return Err(Error::Syntax);
+            }
+            let f0 = parse_i64(parts[1])?;
+            let u = parse_i64(parts[2])?;
+            let mg = parse_i64(parts[3])?;
+            let cos0 = parse_i64(parts[4])?;
+            let mus0 = parse_i64(parts[5])?;
+
+            // u/100 = Qdiv(u * 2^32, 100 * 2^32)
+            let u_scaled = checked_mul(u, ONE)?;
+            let hundred_scaled = checked_mul(100, ONE)?;
+            let u_div_100 = qdiv(u_scaled, hundred_scaled)?;
+
+            // lhs = Qmul(Qmul(f0, u_div_100), K135)
+            let tmp1 = qmul(f0, u_div_100)?;
+            let lhs = qmul(tmp1, K135)?;
+
+            // rhs = Qmul(Qmul(mg, cos0), mus0)
+            let tmp2 = qmul(mg, cos0)?;
+            let rhs = qmul(tmp2, mus0)?;
+
+            if lhs <= rhs {
+                Ok("OK REJECT".to_string())
+            } else {
+                Ok("OK NO_PROOF".to_string())
+            }
+        }
+        "RETREAT_PROOF" => {
+            if parts.len() != 10 {
+                return Err(Error::Syntax);
+            }
+            let b0 = parse_i64(parts[1])?;
+            let w0p = parse_i64(parts[2])?;
+            let cp = parse_i64(parts[3])?;
+            let bx = parse_i64(parts[4])?;
+            let wtp = parse_i64(parts[5])?;
+            let t = parse_i64(parts[6])?;
+            let m = parse_i64(parts[7])?;
+            let v = parse_i64(parts[8])?;
+            let x = parse_i64(parts[9])?;
+
+            // r1 = w0p + Qmul(cp, T)
+            let cp_T = qmul(cp, T)?;
+            let r1 = checked_add(w0p, cp_T)?;
+
+            // v2 = Qmul(v, v)
+            let v2 = qmul(v, v)?;
+            // mv2 = Qmul(m, v2)
+            let mv2 = qmul(m, v2)?;
+            // kin = Qmul(mv2, HALF)
+            let kin = qmul(mv2, HALF)?;
+
+            // r2 = (wtp + Qmul(cp, T - t)) + kin
+            let T_minus_t = checked_sub(T, t)?;
+            let cp_T_minus_t = qmul(cp, T_minus_t)?;
+            let wtp_plus = checked_add(wtp, cp_T_minus_t)?;
+            let r2 = checked_add(wtp_plus, kin)?;
+
+            // ACCEPTED iff b0 > r1 and bx > r2 and x < X_LIMIT (all strict)
+            if b0 > r1 && bx > r2 && x < X_LIMIT {
+                Ok("OK ACCEPTED".to_string())
+            } else {
+                Ok("OK REFUSED".to_string())
+            }
+        }
+        "ACHIEVE" => {
+            if parts.len() != 4 {
+                return Err(Error::Syntax);
+            }
+            let c = parse_i64(parts[1])?;
+            let a = parse_i64(parts[2])?;
+            let n = parse_i64(parts[3])?;
+
+            if n == 0 {
+                return Err(Error::DivZero);
+            }
+            if c < 0 || a < 0 || n < 0 {
+                return Err(Error::Range);
+            }
+            let s = checked_add(c, a)?;
+            if s > n {
+                return Err(Error::Range);
+            }
+            Ok(format!("OK {} {}", s, n))
+        }
+        "WITHIN_MARGIN" => {
+            if parts.len() != 7 {
+                return Err(Error::Syntax);
+            }
+            let c1 = parse_i64(parts[1])?;
+            let a1 = parse_i64(parts[2])?;
+            let n1 = parse_i64(parts[3])?;
+            let c3 = parse_i64(parts[4])?;
+            let a3 = parse_i64(parts[5])?;
+            let n3 = parse_i64(parts[6])?;
+
+            if n1 == 0 || n3 == 0 {
+                return Err(Error::DivZero);
+            }
+            // exact integer test of |s3/n3 - s1/n1| <= 5/100
+            // s1 = c1 + a1, s3 = c3 + a3
+            let s1 = checked_add(c1, a1)?;
+            let s3 = checked_add(c3, a3)?;
+
+            // Compute |s3/n3 - s1/n1| <= 5/100
+            // Cross-multiply to avoid floating point: |s3 * n1 - s1 * n3| * 100 <= 5 * n1 * n3
+            // Use 128-bit to avoid overflow.
+            let left = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
+            let abs_left = if left < 0 { -left } else { left };
+            let lhs = abs_left * 100;
+            let rhs = 5 * (n1 as i128) * (n3 as i128);
+
+            if lhs <= rhs {
+                Ok("OK WITHIN".to_string())
+            } else {
+                Ok("OK OUTSIDE".to_string())
+            }
+        }
+        "SCORE_FALSE_ABORT" => {
+            if parts.len() != 2 {
+                return Err(Error::Syntax);
+            }
+            let n = parse_i64(parts[1])?;
+            if n < 0 {
+                return Err(Error::Range);
+            }
+            // s = -450000 * n
+            let s = checked_mul(-450000, n)?;
+            Ok(format!("OK {}", s))
+        }
+        "TURN_CHECK" => {
+            if parts.len() != 2 {
+                return Err(Error::Syntax);
+            }
+            let k = parse_i64(parts[1])?;
+            if k < 0 || k > 480 {
+                return Err(Error::TurnBound);
+            }
+            // raw = k * 2^31
+            let raw = checked_mul(k, HALF)?;
+            Ok(format!("OK {}", raw))
+        }
+        "SEED_REGIME" => {
+            if parts.len() != 2 {
+                return Err(Error::Syntax);
+            }
+            let s = parse_i64(parts[1])?;
+            // Regime A: development seeds 0–127, scoring seeds 50,000,000–50,001,023.
+            // Regime B: development seeds 1,000–1,127, scoring seeds 52,000,000–52,000,255.
+            // Regime C: development seeds 2,000–2,127, scoring seeds 53,000,000–53,000,255.
+            let regime = if (0..=127).contains(&s) {
+                "A_DEV"
+            } else if (50_000_000..=50_001_023).contains(&s) {
+                "A_SCORE"
+            } else if (1_000..=1_127).contains(&s) {
+                "B_DEV"
+            } else if (52_000_000..=52_000_255).contains(&s) {
+                "B_SCORE"
+            } else if (2_000..=2_127).contains(&s) {
+                "C_DEV"
+            } else if (53_000_000..=53_000_255).contains(&s) {
+                "C_SCORE"
+            } else {
+                "UNLISTED"
+            };
+            Ok(format!("OK {}", regime))
+        }
+        _ => Err(Error::UnknownCmd),
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let mut stdout = io::stdout();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => {
+                // If we can't read a line, we just break.
+                break;
+            }
+        };
+        let result = process_line(&line);
+        let output = match result {
+            Ok(s) => s,
+            Err(e) => e.as_str().to_string(),
+        };
+        writeln!(stdout, "{}", output).unwrap();
+    }
+}
+<<<END>>>
