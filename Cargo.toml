@@ -1,0 +1,17 @@
+[package]
+name = "yr-gates"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-FFI deterministic fail-closed gates (Sieve pure-Rust standard)"
+publish = false
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+opt-level = 3
+overflow-checks = true
+lto = "thin"
+strip = "symbols"
