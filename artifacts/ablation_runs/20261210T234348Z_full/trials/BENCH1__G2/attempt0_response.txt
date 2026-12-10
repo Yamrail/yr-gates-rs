@@ -1,0 +1,432 @@
+<<<FILE Cargo.toml>>>
+[package]
+name = "banei-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+<<<END>>>
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4_294_967_296; // 2^32
+const HALF: i64 = 2_147_483_648; // 2^31
+const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE;
+const X_LIMIT: i64 = 125 * ONE;
+const HUNDRED_ONE: i64 = 100 * ONE;
+
+fn qmul(a: i64, b: i64) -> Result<i64, ()> {
+    // (a * b) / 2^32, trunc toward zero
+    let prod = (a as i128) * (b as i128);
+    let res = prod / (ONE as i128);
+    if res < i128::from(i64::MIN) || res > i128::from(i64::MAX) {
+        Err(())
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, DivZeroOrOverflow> {
+    if b == 0 {
+        return Err(DivZeroOrOverflow::DivZero);
+    }
+    let prod = (a as i128) * (ONE as i128);
+    let res = prod / (b as i128);
+    if res < i128::from(i64::MIN) || res > i128::from(i64::MAX) {
+        Err(DivZeroOrOverflow::Overflow)
+    } else {
+        Ok(res as i64)
+    }
+}
+
+enum DivZeroOrOverflow {
+    DivZero,
+    Overflow,
+}
+
+fn parse_i64(tok: &str) -> Result<i64, ()> {
+    match tok.parse::<i64>() {
+        Ok(v) => Ok(v),
+        Err(_) => Err(()),
+    }
+}
+
+fn process_line(line: &str) -> String {
+    let mut parts = line.split_whitespace();
+    let cmd = match parts.next() {
+        Some(c) => c,
+        None => return "ERR SYNTAX".to_string(),
+    };
+
+    match cmd {
+        "QMUL" => {
+            let a = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let b = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            match qmul(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(_) => "ERR OVERFLOW".to_string(),
+            }
+        }
+        "QDIV" => {
+            let a = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let b = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            match qdiv(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(DivZeroOrOverflow::DivZero) => "ERR DIV_ZERO".to_string(),
+                Err(DivZeroOrOverflow::Overflow) => "ERR OVERFLOW".to_string(),
+            }
+        }
+        "LAUNCH_REJECT" => {
+            let f0 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let u = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let mg = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let cos0 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let mus0 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            // u/100 as Qdiv(u*ONE, 100*ONE)
+            let u_mul_one = match u.checked_mul(ONE) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            let u_over_100 = match qdiv(u_mul_one, HUNDRED_ONE) {
+                Ok(v) => v,
+                Err(DivZeroOrOverflow::DivZero) => return "ERR DIV_ZERO".to_string(),
+                Err(DivZeroOrOverflow::Overflow) => return "ERR OVERFLOW".to_string(),
+            };
+
+            // lhs = Qmul(Qmul(f0, u_over_100), K135)
+            let lhs_step = match qmul(f0, u_over_100) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            let lhs = match qmul(lhs_step, K135) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+
+            // rhs = Qmul(Qmul(mg, cos0), mus0)
+            let rhs_step = match qmul(mg, cos0) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            let rhs = match qmul(rhs_step, mus0) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+
+            if lhs <= rhs {
+                "OK REJECT".to_string()
+            } else {
+                "OK NO_PROOF".to_string()
+            }
+        }
+        "RETREAT_PROOF" => {
+            let b0 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let w0p = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let cp = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let bx = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let wtp = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let t_raw = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let m = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let v = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let x = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            // r1 = w0p + Qmul(cp, T)
+            let cp_T = match qmul(cp, T) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            let r1 = match w0p.checked_add(cp_T) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+
+            // v2 = Qmul(v, v)
+            let v2 = match qmul(v, v) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            // mv2 = Qmul(m, v2)
+            let mv2 = match qmul(m, v2) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            // kin = Qmul(mv2, HALF)
+            let kin = match qmul(mv2, HALF) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            // T - t
+            let t_diff = match T.checked_sub(t_raw) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            // cp * (T - t)
+            let cp_Tt = match qmul(cp, t_diff) {
+                Ok(v) => v,
+                Err(_) => return "ERR OVERFLOW".to_string(),
+            };
+            // r2 = (wtp + cp_Tt) + kin
+            let tmp = match wtp.checked_add(cp_Tt) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            let r2 = match tmp.checked_add(kin) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+
+            let cond = b0 > r1 && bx > r2 && x < X_LIMIT;
+            if cond {
+                "OK ACCEPTED".to_string()
+            } else {
+                "OK REFUSED".to_string()
+            }
+        }
+        "ACHIEVE" => {
+            let c = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let a = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let n = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            if n == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+            if c < 0 || a < 0 || n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let s = match c.checked_add(a) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            if s > n {
+                return "ERR RANGE".to_string();
+            }
+            format!("OK {} {}", s, n)
+        }
+        "WITHIN_MARGIN" => {
+            let c1 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let a1 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let n1 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let c3 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let a3 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let n3 = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            if n1 == 0 || n3 == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+
+            let s1 = match c1.checked_add(a1) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            let s3 = match c3.checked_add(a3) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+
+            // Compute 100 * |s3*n1 - s1*n3| <= 5 * n1 * n3
+            let diff = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
+            let diff_abs = if diff < 0 { -diff } else { diff };
+            let lhs = diff_abs * 100;
+            let rhs = (5i128) * (n1 as i128) * (n3 as i128);
+            if lhs <= rhs {
+                "OK WITHIN".to_string()
+            } else {
+                "OK OUTSIDE".to_string()
+            }
+        }
+        "SCORE_FALSE_ABORT" => {
+            let n = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let s = match (-450_000i64).checked_mul(n) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            format!("OK {}", s)
+        }
+        "TURN_CHECK" => {
+            let k = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if k < 0 || k > 480 {
+                return "ERR TURN_BOUND".to_string();
+            }
+            let raw = match k.checked_mul(HALF) {
+                Some(v) => v,
+                None => return "ERR OVERFLOW".to_string(),
+            };
+            format!("OK {}", raw)
+        }
+        "SEED_REGIME" => {
+            let s = match parts.next().and_then(|t| parse_i64(t).ok()) {
+                Some(v) => v,
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            // Development ranges
+            if (0..=127).contains(&s) {
+                return "OK A_DEV".to_string();
+            }
+            if (1_000..=1_127).contains(&s) {
+                return "OK B_DEV".to_string();
+            }
+            if (2_000..=2_127).contains(&s) {
+                return "OK C_DEV".to_string();
+            }
+            // Scoring ranges
+            if (50_000_000..=50_001_023).contains(&s) {
+                return "OK A_SCORE".to_string();
+            }
+            if (52_000_000..=52_000_255).contains(&s) {
+                return "OK B_SCORE".to_string();
+            }
+            if (53_000_000..=53_000_255).contains(&s) {
+                return "OK C_SCORE".to_string();
+            }
+            "OK UNLISTED".to_string()
+        }
+        _ => "ERR UNKNOWN_CMD".to_string(),
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let lock = stdin.lock();
+    for line_res in lock.lines() {
+        let line = match line_res {
+            Ok(l) => l,
+            Err(_) => continue,
+        };
+        let trimmed = line.trim_end_matches('\n').trim_end_matches('\r');
+        if trimmed.is_empty() {
+            // Treat empty line as syntax error per spec
+            println!("ERR SYNTAX");
+            continue;
+        }
+        let out = process_line(trimmed);
+        println!("{}", out);
+    }
+}
+<<<END>>>
