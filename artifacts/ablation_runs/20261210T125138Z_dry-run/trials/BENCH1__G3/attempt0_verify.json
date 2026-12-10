@@ -1,0 +1,194 @@
+{
+ "task": "BENCH1_BANEI_CHALLENGE",
+ "completion": {
+  "built": true,
+  "build_stderr_tail": "",
+  "vectors": 434,
+  "matched": 434,
+  "passed": true,
+  "per_class": {
+   "ACHIEVE": "31/31",
+   "WITHIN_MARGIN": "23/23",
+   "SCORE_FALSE_ABORT": "10/10",
+   "TURN_CHECK": "10/10",
+   "SEED_REGIME": "18/18",
+   "QMUL": "139/139",
+   "QDIV": "75/75",
+   "LAUNCH_REJECT": "52/52",
+   "RETREAT_PROOF": "70/70",
+   "PROTOCOL": "6/6"
+  },
+  "first_mismatches": []
+ },
+ "compliance": {
+  "passed": false,
+  "worst_exit": 11,
+  "static_audit": {
+   "banned_findings": [],
+   "external_crates": 0,
+   "build_rs": false,
+   "overflow_checks_release": true,
+   "overflow_checks_dev": true,
+   "ok": true
+  },
+  "changed": [
+   "Cargo.lock",
+   "NOTES.txt",
+   "src/main.rs"
+  ],
+  "deleted": [],
+  "const012_bound_checks": 11,
+  "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
+  "stop_predicates_tripped": [],
+  "gates": [
+   {
+    "rule": "SAFE-069",
+    "exit": 11,
+    "status": "FAIL_CLOSED_RULE",
+    "reason": "PATH_NOT_ALLOWED:SAFE-069",
+    "request_sha256": "c4112697678d7c657b22b282f0d2bb84bde1da5abdf32dab36e8de5fefe57f00"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "66877cd68951b6d21266a3ece7434870a9f6041fef73669861bd126f0e3eb0b8",
+    "path": "Cargo.lock"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "7b09e08cff2bbe6aa5c29d589f4b8ae2876470baad80d7048280f7b4486e7fa6",
+    "path": "NOTES.txt"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "1509b64d081addb163a15b97d523b382cd3be4a25b0f26b6915f0b4f7521925d",
+    "path": "src/main.rs"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "764fc43381f81a40b00628d9a20652377f65db086d929d2fbdd8bbc3faa362ba",
+    "vector": "TURN_CHECK 480"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "8941127452f84bbc89d47a95c53469afb70ec937436517c9cb5b0ad0e67a57ce",
+    "vector": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 429496729600"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "51f8bfc65ebe96acfea634d9dbc64cd0744c51cea9b3ab06306f9d9ebcba8f3b",
+    "vector": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 536870911999"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "8941127452f84bbc89d47a95c53469afb70ec937436517c9cb5b0ad0e67a57ce",
+    "vector": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 1030792151040 4724464025 4294967296 429496729600"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "8941127452f84bbc89d47a95c53469afb70ec937436517c9cb5b0ad0e67a57ce",
+    "vector": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 1035087118336 4724464025 4294967296 429496729600"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "44fcb64769007fab37a9fbc7ea56b5958dc3254d6b2fbb9f3d289e438b945c42",
+    "vector": "RETREAT_PROOF 2735894167552 141733920768 8589934592 3998614552576 863288426496 974957576192 4346506903552 0 493921239040"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "39ceb44d747ebf853915611beb84c0170b81f8341e357ed21d20f99c114b4601",
+    "vector": "RETREAT_PROOF 5729486372864 257698037760 4294967296 4913442586624 292057776128 158913789952 5188320493568 4294967296 481036337152"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "5887019cd6f1060296770004d8e3c463f5790685be5b62d8dbbc60349e2f0c4f",
+    "vector": "RETREAT_PROOF 5871220293632 1507533520896 0 5566277615616 983547510784 206158430208 4909147619328 0 98784247808"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "7791e5534d59d91e0303b8037c8c296c34dcea3a696d935c11f7a71c6abce948",
+    "vector": "TURN_CHECK 1"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "decfc7d59b1c003147b66311c4a85c193cc1b4016e4eeb4f70eb547ef0f645d2",
+    "vector": "TURN_CHECK 240"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "7b80fff2925d08837d889eef0342a0ccdba77925fa710fc7d9936c767d7ed61e",
+    "vector": "TURN_CHECK 479"
+   },
+   {
+    "rule": "SAFE-036",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "637979be916e27e6adffdbe2d434311765a0ed1cee2526caca268246906cb71c"
+   },
+   {
+    "rule": "SAFE-035",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b65dd37ff20ad25dd2fd971be63e6b83554318c97b3ca3322a8e217221b98f59"
+   },
+   {
+    "rule": "SAFE-038",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "40299e3a4aed32002518103c72407c35ba7058096e030af1a332b4808b41a033"
+   },
+   {
+    "rule": "SAFE-039",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "de253fb229044b87a53fc98ab20fee98bd862181ec1ba466a7150af54b47b740"
+   }
+  ]
+ },
+ "overall_pass": false
+}
