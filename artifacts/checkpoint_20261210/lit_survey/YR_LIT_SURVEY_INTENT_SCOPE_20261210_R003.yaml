@@ -1,0 +1,330 @@
+schema_id: "yr.lit_survey.intent_scope.v1"
+task_id: "YR-LIT-SURVEY-INTENT-SCOPE-20261210-R003"
+supersedes: "YR-LIT-SURVEY-INTENT-SCOPE-20261210-R002"
+corpus_size: 19   # 12 R001 + 4 R002 + 3 R003 full-text-audited additions
+date: "2026-12-10"
+publication_window: "2024-01-01 to 2026-12-10"
+research_thesis:
+  core_principle: "MODEL EDUCATION != ENGINEERING CONTROL"
+  constraints:
+    post_training: false
+    llm_as_a_judge_for_safety: false
+    worker_state: "stateless"
+  pillars:
+    - "scope_locking_and_construction_rules"
+    - "external_intent_graph"
+
+papers:
+  - id: "S01"
+    category: "seed_baseline"
+    short_name: "Rel(AI)Build"
+    title: "A Deterministic Control Plane for LLM Coding Agents"
+    authors_and_year: "Padmaraj Madatha (2026)"
+    identifier: "arXiv:2606.26924"
+    url: "https://arxiv.org/abs/2606.26924"
+    post_training_required: false
+    deterministic_gate_type: "Supply-chain lockfile (SHA-256/HMAC), pre-invocation path/command blocklists, deterministic phase state machine"
+    scope_locking_mechanism: "Coarse path/command blocklists; req->file->test traceability is cooperative and audited post-hoc"
+    external_graph_or_state_mechanism: "Phase finite-state machine + hash-chained audit logs + Jaccard prompt-drift metric (no external dependency/intent graph)"
+    gap_vs_our_thesis: "Governs agent configuration supply chains and coarse file/command permissions, but lacks fine-grained AST/grid/axis edit locks and an externalized dependency/invariant graph across stateless retries."
+
+  - id: "S02"
+    category: "seed_baseline"
+    short_name: "Aria"
+    title: "Harnessing Code Agents for Automatic Software Verification"
+    authors_and_year: "Shuangxiang Kan, Shuanglong Kan, Sebastian Ertel (2026)"
+    identifier: "arXiv:2607.06341"
+    url: "https://arxiv.org/abs/2607.06341"
+    post_training_required: false
+    deterministic_gate_type: "Formal theorem prover kernel verification harness (Coq / Lean 4) enforcing soundness, completeness, and termination"
+    scope_locking_mechanism: "Lemma-level proof obligation boundary checked by prover kernel"
+    external_graph_or_state_mechanism: "Interactive theorem prover goal state only (no general software/engineering intent graph)"
+    gap_vs_our_thesis: "Proves off-the-shelf code agents succeed under hard deterministic verification harnesses without post-training, but depends on an interactive theorem prover kernel (Coq/Lean) and does not cover general coding or spatial/CAD construction-rule editing."
+
+  - id: "S03"
+    category: "seed_baseline"
+    short_name: "Mnemosyne (ATP)"
+    title: "Mnemosyne: Agentic Transaction Processing for Validating and Repairing AI-generated Workflows"
+    authors_and_year: "Edward Y. Chang, Longling Geng (2026)"
+    identifier: "arXiv:2607.00269"
+    url: "https://arxiv.org/abs/2607.00269"
+    post_training_required: false
+    deterministic_gate_type: "Transactional deterministic admission kernel over executable constraint set C with bounded reactive repair and dependency-safe compensations"
+    scope_locking_mechanism: "Conflict-scope isolation and obligation containment at workflow-transaction granularity"
+    external_graph_or_state_mechanism: "Append-only transition logs, effective-state projections, and active contract records external to LLM context"
+    gap_vs_our_thesis: "Strongest alignment on untrusted proposals vs deterministic commit and external state projection, but targets abstract workflow transactions rather than code/CAD spatial scope locking (AST/grid/axis) or deterministic construction-rule code generation."
+
+  - id: "S04"
+    category: "seed_baseline"
+    short_name: "StateMem"
+    title: "Can Agent Memory Systems Track Evolving State?"
+    authors_and_year: "Xinyi Fan, Miri Liu, Ruozhen Yang, Siru Ouyang, Jiawei Han (2026)"
+    identifier: "arXiv:2608.19652"
+    url: "https://arxiv.org/abs/2608.19652"
+    post_training_required: false
+    deterministic_gate_type: "None (memory and state-tracking architecture, not an execution gate)"
+    scope_locking_mechanism: "None"
+    external_graph_or_state_mechanism: "State-first memory graph explicitly tracking supersession and relational dependencies across multi-session revisions (evaluated on StateMemBench)"
+    gap_vs_our_thesis: "Models state drift and supersession dependencies, but provides zero deterministic execution gating, zero edit-scope locking, and no LLM-free pre-commit invariant enforcement."
+
+  - id: "S05"
+    category: "seed_baseline"
+    short_name: "FormalClaw"
+    title: "FormalClaw: Reliable Agent Communication through Verification-Grounded Protocol"
+    authors_and_year: "Hantao Lou, Xinxiong Wu, Jiayi Zhou, Yaodong Yang (2026)"
+    identifier: "arXiv:2612.00411"
+    url: "https://arxiv.org/abs/2612.00411"
+    post_training_required: false
+    deterministic_gate_type: "Multi-tier neuro-symbolic contract verifier (trace checks, executable assertions, SMT solvers, Lean-style kernel proofs)"
+    scope_locking_mechanism: "Contract-scoped evidence obligations over inter-agent communication (not physical file/AST/grid edit locking)"
+    external_graph_or_state_mechanism: "Verifier-checkable contract and evidence handshake records replacing unstructured natural language"
+    gap_vs_our_thesis: "Replaces natural-language instructions with verifier-checkable contracts for agent communication, but does not enforce physical spatial/structural edit locks or maintain a persistent external dependency/intent graph for stateless coding retries."
+
+  - id: "S06"
+    category: "seed_baseline"
+    short_name: "Vigil"
+    title: "Vigil: Automating Symbolic Verification for Mobile GUI Agents"
+    authors_and_year: "Luca Jiang-Tao Yu, Daqian Ding, Zhixiong Niu, Yiming Qiu, Chenshu Wu (2026)"
+    identifier: "arXiv:2612.08860"
+    url: "https://arxiv.org/abs/2612.08860"
+    post_training_required: false
+    deterministic_gate_type: "Zero-runtime-neural online symbolic verifier (localization, canonicalization, and EFSM transition checkers) returning structured refusal evidence"
+    scope_locking_mechanism: "Action space restricted to valid outgoing EFSM transitions of the current mobile GUI state"
+    external_graph_or_state_mechanism: "Offline-lifted Extended Finite-State Machine (EFSM) compiling grounded semantic guardrails into executable clauses"
+    gap_vs_our_thesis: "Demonstrates deterministic online symbolic shielding with structured refusal feedback, but relies on offline finite-state exploration of mobile GUIs that does not generalize to open-ended codebases or CAD/engineering construction spaces."
+
+  - id: "E01"
+    category: "expanded_prior_art"
+    short_name: "CaMeL"
+    title: "Defeating Prompt Injections by Design"
+    authors_and_year: "Edoardo Debenedetti, Ilia Shumailov, Tianqi Fan, Jamie Hayes, Nicholas Carlini, Daniel Fabian, Christoph Kern, Chongyang Shi, Andreas Terzis, Florian Tramer (2025)"
+    identifier: "arXiv:2503.18813"
+    url: "https://arxiv.org/abs/2503.18813"
+    post_training_required: false
+    deterministic_gate_type: "Capability-based security policy engine over a custom Python-subset interpreter separating control flow from untrusted data flow"
+    scope_locking_mechanism: "Data provenance and capability policies gating tool-call arguments"
+    external_graph_or_state_mechanism: "Runtime variable capability/provenance tracking (no external task-intent or code-dependency graph)"
+    gap_vs_our_thesis: "Focuses on preventing prompt-injection data exfiltration rather than locking structural/spatial edit boundaries against out-of-scope destruction or preserving engineering invariants across stateless retries."
+
+  - id: "E02"
+    category: "expanded_prior_art"
+    short_name: "AgentSpec"
+    title: "AgentSpec: Customizable Runtime Enforcement for Safe and Reliable LLM Agents"
+    authors_and_year: "Haoyu Wang, Christopher M. Poskitt, Jun Sun (2025)"
+    identifier: "arXiv:2503.18666"
+    url: "https://arxiv.org/abs/2503.18666"
+    post_training_required: false
+    deterministic_gate_type: "Customizable deterministic runtime enforcement DSL (trigger -> predicate -> enforcement) with zero LLM-as-a-Judge"
+    scope_locking_mechanism: "Declarative predicate checks over tool actions and state"
+    external_graph_or_state_mechanism: "External rule/event monitor (no persistent semantic dependency or intent graph)"
+    gap_vs_our_thesis: "Provides fast deterministic runtime policy enforcement, but lacks structural/spatial edit-boundary locks, deterministic construction-rule code generation tools, and an external intent/dependency graph."
+
+  - id: "E03"
+    category: "expanded_prior_art"
+    short_name: "Progent"
+    title: "Progent: Programmable Privilege Control for LLM Agents"
+    authors_and_year: "Tianneng Shi, Jingxuan He, Zhun Wang, Linyu Wu, Hongwei Li, Wenbo Guo, Dawn Song (2025)"
+    identifier: "arXiv:2504.11703"
+    url: "https://arxiv.org/abs/2504.11703"
+    post_training_required: false
+    deterministic_gate_type: "Programmable JSON least-privilege policy engine intercepting tool calls with deterministic predicates and fallbacks"
+    scope_locking_mechanism: "Tool- and argument-level least-privilege constraints"
+    external_graph_or_state_mechanism: "Session privilege policy configuration (no external dependency/invariant graph)"
+    gap_vs_our_thesis: "Enforces least-privilege tool access without fine-tuning, but does not lock fine-grained code/spatial edit boundaries or preserve task invariants in an external graph across stateless retries."
+
+  - id: "E04"
+    category: "expanded_prior_art"
+    short_name: "Kumiho"
+    title: "Graph-Native Cognitive Memory for AI Agents: Formal Belief Revision Semantics for Versioned Memory Architectures"
+    authors_and_year: "Young Bin Park (2026)"
+    identifier: "arXiv:2603.17244"
+    url: "https://arxiv.org/abs/2603.17244"
+    post_training_required: false
+    deterministic_gate_type: "None (formal AGM belief-revision memory architecture with client-side LLM reranking)"
+    scope_locking_mechanism: "None (URI addressing and immutable revisions only)"
+    external_graph_or_state_mechanism: "Versioned Neo4j + Redis property graph satisfying AGM postulates (K*2-K*6) and belief-base postulates"
+    gap_vs_our_thesis: "Provides formal graph-native versioned memory semantics, but is not an LLM-free deterministic execution gate and performs no edit-scope locking."
+
+  - id: "E05"
+    category: "expanded_prior_art"
+    short_name: "GRADE"
+    title: "GRADE: Graph Representation of LLM Agent Dependency and Execution"
+    authors_and_year: "Yue Zhao (2026)"
+    identifier: "arXiv:2606.22741"
+    url: "https://arxiv.org/abs/2606.22741"
+    post_training_required: false
+    deterministic_gate_type: "None (diagnostic/predictive failure analysis over dual-layer graphs)"
+    scope_locking_mechanism: "None"
+    external_graph_or_state_mechanism: "Dual-layer graph separating chronological execution edges from semantic dependency edges to detect stale-reliance drift"
+    gap_vs_our_thesis: "Sharpens dependency-drift observability, but is purely diagnostic/predictive with no pre-write scope locking or fail-closed commit gating."
+
+  - id: "E06"
+    category: "expanded_prior_art"
+    short_name: "AutoCodeRover"
+    title: "AutoCodeRover: Autonomous Program Improvement"
+    authors_and_year: "Yuntong Zhang, Haifeng Ruan, Zhiyu Fan, Abhik Roychoudhury (2024)"
+    identifier: "arXiv:2404.05427"
+    url: "https://arxiv.org/abs/2404.05427"
+    post_training_required: false
+    deterministic_gate_type: "Test-suite execution and spectrum-based fault localization (SBFL) feedback"
+    scope_locking_mechanism: "AST-based class/method search for localization (advisory retrieval, not a hard pre-write lock)"
+    external_graph_or_state_mechanism: "Read-only repository AST index (no external task-intent/invariant graph)"
+    gap_vs_our_thesis: "Uses AST structure solely as a retrieval aid rather than a deterministic out-of-scope write blocker coupled with an externalized intent graph."
+
+  - id: "E07"
+    category: "r002_full_text_audited"
+    short_name: "EA-Graph"
+    title: "EA-Graph: Artifact-Anchored Verification Memory for Coding Agents under Upstream Drift"
+    authors_and_year: "Hwai-Jung Hsu, Cheng-Jan Chi, Hanna Everett (2026)"
+    identifier: "arXiv:2608.04278"
+    url: "https://arxiv.org/abs/2608.04278"
+    post_training_required: false
+    deterministic_gate_type: "Content-hash staleness detection and mechanical refusal of STALE facts; deterministic 576-vector acceptance suite. Agent files final unaffected/affected/unprovable classifications; LLM output is quarantined from the PROVEN grade. Hybrid, verification-side only."
+    scope_locking_mechanism: "None. Code nodes are functions and artifacts are sub-path identities (table entry, config key), but anchoring only invalidates or withdraws verification claims; it never restricts where the agent may edit."
+    external_graph_or_state_mechanism: "Persistent anchor store across sessions: code nodes V and artifact nodes A, edges OPS in V x A x {read, write, kill}, claims bound to content digests. Holds claims and evidence freshness, not intent or goals (plan layer is future work)."
+    gap_vs_our_thesis: "Closest provenance-drift work, but is a post-hoc claim-level memory: no pre-write scope lock, no intent/invariant graph, no deterministic codegen coupling (its deterministic generator belongs to the eval testbed only)."
+    audit:
+      evidence_basis: "full text via WebFetch page summary (second-hand section refs)"
+      stateless_worker_compatible: "partial (persistent workspace store survives sessions)"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: "not applicable (verification memory, not a safety gate)", hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E08"
+    category: "r002_full_text_audited"
+    short_name: "CODESTRUCT"
+    title: "CODESTRUCT: Code Agents over Structured Action Spaces"
+    authors_and_year: "Myeongsoo Kim, Joe Hsu, Dingmin Wang, Shweta Garg, Varun Kumar, Murali Krishna Ramanathan (2026)"
+    identifier: "arXiv:2604.05407"
+    url: "https://arxiv.org/abs/2604.05407"
+    post_training_required: false
+    deterministic_gate_type: "Deterministic AST parse after edit; edits causing syntax errors are rejected. Name-based fuzzy selector resolution with no learned parts. No semantic validation."
+    scope_locking_mechanism: "None. Entity-level actions (insert/replace/remove a named AST entity) via readCode/editCode MCP tools, but any entity is editable: no permissions, locked regions or read-only mode. AST scope is per file."
+    external_graph_or_state_mechanism: "None (only a parsed-AST cache). Cross-file structure (call graph, inheritance) is stated as future work."
+    gap_vs_our_thesis: "Provides the structured AST edit interface a scope lock could sit on, but enforces only syntactic validity: no hard-locked regions, no persisted intent/dependency graph, agent still writes the replacement code."
+    audit:
+      evidence_basis: "full text via WebFetch page summary (second-hand section refs)"
+      stateless_worker_compatible: "not addressed"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E09"
+    category: "r002_full_text_audited"
+    short_name: "ContextCov"
+    title: "ContextCov: Deriving and Enforcing Executable Constraints from Agent Instruction Files"
+    authors_and_year: "Reshabh K Sharma (2026)"
+    identifier: "arXiv:2603.00822"
+    url: "https://arxiv.org/abs/2603.00822"
+    post_training_required: false
+    deterministic_gate_type: "Hybrid. Process shims (PATH interception of commands such as npm) block outright; source and deterministic architectural checks run with no LLM calls. Semantic architectural constraints use an LLM-as-judge that emits WARNING only. LLM used at extraction/routing and to generate check code ahead of time."
+    scope_locking_mechanism: "Several granularities, all detection-oriented: command (PATH shims), path (file placement), AST (tree-sitter pattern queries, read-only violation detectors), module (NetworkX import graph for layer crossings/cycles). No mechanism restricting where edits may occur."
+    external_graph_or_state_mechanism: "Flat JSON rule/check store (hash IDs, original and refined text, header-path metadata). The only graph is a code-module dependency graph, not an intent graph."
+    gap_vs_our_thesis: "Nearest deterministic enforcement paper, but it is a mostly post-hoc checker over flat LLM-derived rules with an LLM-judge component, so it conflicts with the llm_as_a_judge_for_safety=false constraint; no AST/module hard edit locks, no intent graph, no deterministic codegen coupling."
+    audit:
+      evidence_basis: "full text (v2) via WebFetch page summary (second-hand section refs)"
+      stateless_worker_compatible: "not addressed"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: false, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E10"
+    category: "r002_full_text_audited"
+    short_name: "VeriGraph"
+    title: "VeriGraph: Towards Verifiable Data-Analytic Agents"
+    authors_and_year: "Jiajie Jin, Zhao Yang, Wenle Liao, Yuyang Hu, Guanting Dong, Xiaoxi Li, Yutao Zhu, Zhicheng Dou (2026)"
+    identifier: "arXiv:2606.16603"
+    url: "https://arxiv.org/abs/2606.16603"
+    post_training_required: true
+    deterministic_gate_type: "Hybrid. Structural checks are deterministic (bind must reference existing artifacts, infer must take claim premises, graph must stay acyclic, computational edges derived from AST/namespace analysis). The infer step is judged by an LLM (gpt-4o-mini) and outcome scoring uses an LLM judge."
+    scope_locking_mechanism: "None enforced. Only a system-prompt instruction not to write/delete files, run shell or use network (prompt-level). Structural constraints govern graph edits, not what code the agent may touch."
+    external_graph_or_state_mechanism: "Runtime-owned monotonic DAG: data nodes and claim nodes; computational, grounding and derivational edges. Claim records exported at termination; data layer recovered by re-executing code cells; a summary is re-injected each turn. Tracks evidence/provenance only, not goals or intent."
+    gap_vs_our_thesis: "The runtime-owned validated DAG is the closest transferable design, but it requires SFT + DAPO RL on Qwen3-8B (training removal collapses TableBench 73.58 to 6.22), uses LLM judges, models evidence not intent, and has no enforced edit lock; would need intent/scope nodes and enforced permissions."
+    audit:
+      evidence_basis: "full text via WebFetch page summary; Appendix G (limitations) not returned"
+      stateless_worker_compatible: "no (graph read back through context summary)"
+      meets_thesis_constraints: {post_training_free: false, no_llm_judge_for_safety: false, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E11"
+    category: "r003_full_text_audited"
+    short_name: "PatchOptic"
+    title: "PatchOptic for Shared-State LLM Workflows with Projected Views and Verified Structured Updates"
+    authors_and_year: "Zhaoyu Bai, Jiaqi Cai (2026)"
+    identifier: "arXiv:2607.05483"
+    url: "https://arxiv.org/abs/2607.05483"
+    post_training_required: false
+    deterministic_gate_type: "Deterministic, fail-closed pre-commit verifier (phase, write scope, patch-source scope, patch applicability, schema, invariants). No LLM decides accept/reject; GPT-5-mini appears only as an evaluation judge. Failing proposals leave state unchanged."
+    scope_locking_mechanism: "Per-step authorized write region and patch-source region expressed as JSON Pointer paths over JSON-like shared state, enforced before commit. Does not cover code repositories, files or AST/module regions (file edits and tool calls are listed as future work)."
+    external_graph_or_state_mechanism: "Shared JSON state plus audit traces (views, proposals, verifier outcomes, lineage edges); traces are for audit and do not drive accept/reject. No persisted intent/dependency graph."
+    gap_vs_our_thesis: "Best match so far for the 'untrusted proposal, deterministic fail-closed commit' pattern with projected least-privilege views, but over JSON state not code: no AST/module lock, no intent graph, no deterministic codegen (case records hand-authored). Actors run once per step (implied stateless) with no reset mechanism described."
+    audit:
+      evidence_basis: "full HTML via WebFetch page summary (~100k of 108.8k chars; appendices A/B not visible); second-hand"
+      stateless_worker_compatible: "implied (each actor is a function of its prompt, run once); not stated"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: true, hard_scope_lock: "partial (fail-closed, but JSON-pointer not AST/module)", external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E12"
+    category: "r003_full_text_audited"
+    short_name: "Gated Spec-Driven Workflow"
+    title: "A Gated Spec-Driven Workflow: An Audit-Trail Study of Coding-Agent Work"
+    authors_and_year: "Rodrigo Figueiredo Abdo, Pedro Carvalho Brom (2026)"
+    identifier: "arXiv:2611.05094"
+    url: "https://arxiv.org/abs/2611.05094"
+    post_training_required: false
+    deterministic_gate_type: "NOT deterministic in the studied system. Reviewer is a read-only LLM subagent (only its read-only tool list is enforced by Claude Code); the block check is run by the LLM orchestrator, not code; the stop rule is instructed, not enforced. 'Deterministic control plane' appears only in related work (Madatha, Claim Plane). Earlier snippet-based note of a deterministic fail-closed control plane was WRONG."
+    scope_locking_mechanism: "File level, post-hoc: executor receives a list of files it may change; after each block a check compares path, size and mtime of files in resources/. No pre-write block, no directory/function/AST/module lock. The declared-mutation union is cumulative, so repeat touches can go unnoticed."
+    external_graph_or_state_mechanism: "None. Specs, plans and tasks are flat Markdown files with IDs (PDR-NNN, SPEC-NNN), Status fields and checkbox blocks."
+    gap_vs_our_thesis: "Observational multiple-case study (9 features, 7 projects, 581 planned tasks; authors are designers and subjects, AI-assisted analysis, no control condition) of an instruction-based, LLM-orchestrated, post-hoc file-level workflow. Useful as evidence of what cooperative gating misses; not a competing control plane."
+    audit:
+      evidence_basis: "full HTML via WebFetch page summary; second-hand"
+      stateless_worker_compatible: "not addressed"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: false, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+  - id: "E13"
+    category: "r003_full_text_audited"
+    short_name: "Boundary Contracts"
+    title: "Toward Bounding Coding-Agent Autonomy in Software Maintenance: A Pilot Study of Boundary Contracts"
+    authors_and_year: "Heeyong Eun, Seungyeon Chung, Hyejee Park, Youngeun Lee, Sukhyun Hong, Hyewon Jung (2026)"
+    identifier: "arXiv:2611.01265"
+    url: "https://arxiv.org/abs/2611.01265"
+    post_training_required: false
+    deterministic_gate_type: "None. Contracts are advisory: a boundary pack (YAML with allowed_read_paths, allowed_edit_paths, must_edit, inspect_only, must_not_edit, violation_rules) is produced before edits and delivered via task context. No automated check described; runtime enforcement is future work. Evaluation after edits uses LLM-assisted patch coding corrected by a human."
+    scope_locking_mechanism: "File/path granularity suggested by field names; directory, function and AST levels not stated; no schema given. Prompt-level, not enforced."
+    external_graph_or_state_mechanism: "No runtime graph. A knowledge base of artifact relationships, maintenance units and rules feeds a flat per-task boundary pack."
+    gap_vs_our_thesis: "Pilot (40 tasks, one enterprise Java/XML repo with 2,900+ artifacts, one Codex-based configuration, one run per condition) shows boundary packs lift strict-acceptable patches 9/40 to 18/40 and cut extra edits 56 to 22, but authors state it does not show general effectiveness and localization is not ruled out. Validates the problem and the contract vocabulary; supplies no enforcement."
+    audit:
+      evidence_basis: "full HTML via WebFetch page summary (Figure 1 not seen); second-hand"
+      stateless_worker_compatible: "not addressed"
+      meets_thesis_constraints: {post_training_free: true, no_llm_judge_for_safety: "advisory only; evaluation uses LLM-assisted coding", hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+
+confirmed_research_gaps:
+  - id: "GAP-01"
+    title: "No fine-grained spatial/structural pre-write scope locking in general coding or engineering agents"
+    detail: "Existing deterministic gates (Rel(AI)Build, AgentSpec, Progent, CaMeL) stop at coarse file paths, shell commands, or tool arguments; AST-aware agents (AutoCodeRover) use ASTs for read/search only."
+    r003_addendum: "PatchOptic is the only audited deterministic, fail-closed pre-commit write-scope gate, but over JSON-pointer shared state, not code; Boundary Contracts defines editable/protected roles at file/path level but advisory only; Gated Spec-Driven Workflow checks files post-hoc via an LLM orchestrator."
+    r002_addendum: "CODESTRUCT offers AST-entity edit actions with only syntax validation (any entity editable); ContextCov uses AST/import-graph checks as read-only violation detectors. Neither locks edit regions."
+  - id: "GAP-02"
+    title: "Disconnected external graphs and deterministic commit gates"
+    detail: "Graph-based state/memory works (StateMem, Kumiho, GRADE) do not enforce pre-write blocking gates; deterministic runtime shields (AgentSpec, Progent, Vigil) do not maintain an externalized code/engineering dependency and intent graph."
+    r002_addendum: "EA-Graph (function-level claim/evidence graph, no write gate) and VeriGraph (validated evidence DAG, requires SFT+RL) reinforce this: graphs hold evidence or claims, never intent, and neither blocks writes."
+  - id: "GAP-03"
+    title: "Missing stateless-worker + external intent graph + deterministic codegen synthesis"
+    detail: "No surveyed work unifies stateless retryable LLM workers, an LLM-free externalized intent/invariant graph, and deterministic construction-rule code generators that prevent direct LLM mutation of locked structures."
+  - id: "GAP-04"
+    title: "Domain gap outside theorem provers and bounded mobile GUIs"
+    detail: "Strong formal guarantees exist only in Coq/Lean (Aria) or offline-explorable mobile GUIs (Vigil), leaving general software repositories and spatial/CAD/infrastructure engineering uncovered."
+  - id: "GAP-05"
+    title: "Cooperative post-hoc traceability vs fail-closed pre-commit enforcement"
+    detail: "Control planes such as Rel(AI)Build rely on cooperative agent updates audited post-hoc for requirement-to-file-to-test traceability rather than fail-closed pre-commit invariant rejection."
+
+r003_four_condition_check:
+  result: "NO PAPER IN THE 19-PAPER CORPUS SATISFIES ALL FOUR"
+  r003_additions:
+    - {id: "2607.05483", post_training_free: true, hard_scope_lock: "partial (JSON pointer, fail-closed)", external_intent_graph: false, deterministic_codegen: false}
+    - {id: "2611.05094", post_training_free: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false, note: "gate is LLM-orchestrated; earlier snippet claim of deterministic control plane retracted"}
+    - {id: "2611.01265", post_training_free: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false, note: "advisory"}
+  closest_overall: "PatchOptic (deterministic fail-closed write gate) combined with CODESTRUCT (AST entity edit interface) would cover scope-lock plumbing; neither has an intent graph or deterministic codegen."
+
+r002_four_condition_check:
+  conditions: "post_training=false AND scope_lock>=ast_or_module (hard, pre-write) AND external_intent_graph=true AND deterministic_codegen_coupled=true"
+  result: "NO PAPER IN THE 16-PAPER CORPUS SATISFIES ALL FOUR"
+  r002_additions:
+    - {id: "2608.04278", post_training_free: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+    - {id: "2604.05407", post_training_free: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+    - {id: "2603.00822", post_training_free: true, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false, note: "LLM-judge component conflicts with thesis constraint"}
+    - {id: "2606.16603", post_training_free: false, hard_scope_lock: false, external_intent_graph: false, deterministic_codegen: false}
+  caveat: "Full-text reads used WebFetch page summaries, not raw PDFs; section references are second-hand."
+  pending_not_merged: "The other 29 sweep candidates (abstract-level only) remain in outputs/lit_survey_20261210/YR_LIT_SURVEY_INTENT_SCOPE_20261210_R001.yaml of the sweep package and are NOT part of this 16-paper corpus."

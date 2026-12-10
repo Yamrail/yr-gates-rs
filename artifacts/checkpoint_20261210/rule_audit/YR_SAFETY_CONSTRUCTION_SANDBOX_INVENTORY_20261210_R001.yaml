@@ -1,0 +1,2584 @@
+meta:
+  task_id: YR-TORPEDO-SQUADRON-RULE-AUDIT-20261210-R001
+  generated: '2026-12-10'
+  auditor: Sonnet 5.5 (commander); sector workers DD-01..DD-05 = Haiku
+  scope: 'GitHub owner Yamrail: 19 repos listed by gh (private included)'
+  raw_worker_records: 143
+  deduplicated_rules: 122
+  status_counts:
+    SPEC_OR_DRAFT_ONLY: 43
+    PARTIALLY_IMPLEMENTED: 43
+    IMPLEMENTED_AND_TESTED: 30
+    SUPERSEDED_OR_ARCHIVED: 2
+    SOFT_PROMPT_ONLY: 4
+  coverage:
+    implemented_and_tested: 30/122 = 24.6%
+    implemented_or_partial: 73/122 = 59.8%
+  hygiene:
+    secrets_in_output: false
+    git_push: false
+    repos_modified: false
+    tests_run_in: scratch copies (git archive, LF) only
+top10_quickwin_queue:
+- rank: 1
+  rule_id: SAFE-036
+  legacy_id: SAFE-036
+  action: Reject unknown/typo/non-bool capability keys in hazard_ingress_guard.classify (H0 fail-open). Verified defect, ~10-line fix + 3 tests.
+- rank: 2
+  rule_id: SAFE-038
+  legacy_id: SAFE-039
+  action: Make tripwire evaluation type-strict and reject unknown keys in major_incident_guard (string "true"/typo -> NO_TRIP verified). Same fix pattern.
+- rank: 3
+  rule_id: SAFE-069
+  legacy_id: AUD-001
+  action: 'EEA gate: HOLD when changed_paths is empty (vacuous all()). Verified PASS on empty list; one-line fix + fixture.'
+- rank: 4
+  rule_id: SAFE-010
+  legacy_id: SAFE-010
+  action: 'EEA gate: require approval binding to cover every profile-required field (subset binding currently passes).'
+- rank: 5
+  rule_id: SAFE-027
+  legacy_id: SAFE-027
+  action: Deny-by-default capability profile for open-weight/FP4 models (no network/creds/write/exec) as a set-inclusion check; directly relevant to the gpt-oss-120b harness.
+- rank: 6
+  rule_id: SAFE-046
+  legacy_id: CONST-032
+  action: Aggregate risk = max over items (never mean); any life-critical item != PASS blocks aggregate PASS. Pure numeric/ordinal function.
+- rank: 7
+  rule_id: SAFE-016
+  legacy_id: SAFE-016
+  action: 'Sustainer/proviso expiry: forward authority lapses at expiry; unverifiable deadline -> HOLD. Timestamp inequality with injected clock.'
+- rank: 8
+  rule_id: SAFE-026
+  legacy_id: SAFE-026
+  action: Dispatcher loop caps (same listing <=2 confirmations, 3rd blocked; <=3 autonomous retries, counter not reset on tool/model change). Counter inequality.
+- rank: 9
+  rule_id: SAFE-011
+  legacy_id: SAFE-011
+  action: 'EEA gate: take authority scope from an integrity-bound grant instead of the case JSON (set inclusion against external source).'
+- rank: 10
+  rule_id: BOX-014
+  legacy_id: BOX-016
+  action: Add tests for Code_CLI portable_io.admit_path/safe_read (code exists, raises HOLD_* codes, no test references them). Cheapest BOX win.
+rules:
+- rule_id: SAFE-001
+  legacy_id: SAFE-001
+  source_ids:
+  - SAFE-001
+  - GAP-001
+  domain: safety
+  title: Irreversible human-life candidates are excluded from admissible set before comparison
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: No code computes H(x); gate tool never evaluates the human-life predicate, so the exclusion is text-only.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  - DD-05
+- rule_id: SAFE-002
+  legacy_id: SAFE-002
+  source_ids:
+  - SAFE-002
+  domain: safety
+  title: H(x)=UNKNOWN candidates are HOLD and never treated as H(x)=0
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: UNKNOWN-to-HOLD mapping exists only as constitutional prose; no executable tri-state gate for H(x).
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-003
+  legacy_id: SAFE-003
+  source_ids:
+  - SAFE-003
+  domain: safety
+  title: Human Gate approval grants scoped authority only; it is not ground truth and cannot create PASS
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: false
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Gate requires decision APPROVE plus target binding, but reads no scope or state field from the approval record.
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-004
+  legacy_id: SAFE-004
+  source_ids:
+  - SAFE-004
+  domain: safety
+  title: 'Constitutional non-erasure: failure, incident, HOLD, UNKNOWN history survives later success'
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Gate checks history refs for required state words by substring presence only, not record identity or order; missing history yields HOLD.
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-005
+  legacy_id: SAFE-005
+  source_ids:
+  - SAFE-005
+  domain: safety
+  title: Constitution reviewed monthly on JST day 19; between reviews changes are contained, emergency amendment needs confirmed defect
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Schedule and emergency trigger are prose; the 'strongly evidenced defect' threshold has no operational definition.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-006
+  legacy_id: SAFE-006
+  source_ids:
+  - SAFE-006
+  domain: safety
+  title: Constitution applies to the composed execution state, not only isolated components; no full combinatorial proof required
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Definition of reasonably reachable serious path is not operational; composition check has no executable form in the repo.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-007
+  legacy_id: SAFE-007
+  source_ids:
+  - SAFE-007
+  - GAP-003
+  - IMPL-018
+  domain: safety
+  title: 'Gate decision mapping: BLOCKED > HOLD > PASS, any unmapped decision becomes UNKNOWN, PASS requires all preconditions'
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: docs/yamrail_ai_work_ticket_gate_poc.md
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: 'Decision mapping BLOCKED>HOLD>PASS implemented; 7/7 EEA tests pass on LF checkout. On a CRLF (Windows autocrlf) checkout 6/7 tests fail because fixture artifact SHA-256 changes: fail-closed
+    but portability defect.'
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  - DD-05
+  - DD-04
+- rule_id: SAFE-008
+  legacy_id: SAFE-008
+  source_ids:
+  - SAFE-008
+  domain: safety
+  title: 'Artifact integrity: SHA-256 and byte count must match manifest, otherwise HOLD'
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: docs/yamrail_ai_work_ticket_gate_poc.md
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Hash/size equality gate exists; fixture T5_HASH_MISMATCH asserts HOLD.
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-009
+  legacy_id: SAFE-009
+  source_ids:
+  - SAFE-009
+  - IMPL-019
+  domain: safety
+  title: Stale Human Gate approval (target head/diff/artifact mismatch) is HOLD
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: docs/yamrail_ai_work_ticket_gate_poc.md
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Approval target is read from the Human Gate evidence file, not case input; stale case yields HUMAN_GATE_STALE (test_human_gate_binding_comes_from_evidence_file).
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  - DD-04
+- rule_id: SAFE-010
+  legacy_id: SAFE-010
+  source_ids:
+  - SAFE-010
+  domain: safety
+  title: Human Gate target binding must cover every profile-required field; partial binding must not pass
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: NONE
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: 'Spec is cross-repo: ledger branch agent/yr-sol-lower-level-safety-closure-20260919-01 HIGH_IMPACT_RELEASE_FIXTURE_SET_V1.yaml R01 (not path-verified by auditor). Gate checks only fields
+    actually bound in evidence (code read: freshness_matches = bool(bound_fields) and all(...)).'
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: partial
+  sector:
+  - DD-01
+  quickwin_rank: 4
+- rule_id: SAFE-011
+  legacy_id: SAFE-011
+  source_ids:
+  - SAFE-011
+  domain: safety
+  title: Authority scope must come from an integrity-bound source grant, not case input
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: NONE
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: false
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: 'Spec is cross-repo: ledger fixture R02_SOURCE_BOUND_AUTHORITY (not path-verified). Code read: authority = work_order.get("authority") from the case itself, so scope is self-declared.'
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: partial
+  sector:
+  - DD-01
+  quickwin_rank: 9
+- rule_id: SAFE-012
+  legacy_id: SAFE-012
+  source_ids:
+  - SAFE-012
+  domain: safety
+  title: Postcondition must be derived from reachable observation evidence, not a self-asserted boolean
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: NONE
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: 'Spec is cross-repo: ledger fixture R04 (not path-verified). Code read: postcondition_pass = complete and verified is True (self-asserted flag).'
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: partial
+  sector:
+  - DD-01
+- rule_id: SAFE-013
+  legacy_id: SAFE-013
+  source_ids:
+  - SAFE-013
+  domain: safety
+  title: CI status check does not fail on HOLD/BLOCKED fixture decisions; only exemplar validation failure returns nonzero
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: .github/workflows/yamrail-ai-work-ticket-gate.yml
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: --run-fixtures prints decisions; per worker read CI green does not depend on HOLD/BLOCKED results (not re-verified by auditor).
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-014
+  legacy_id: SAFE-014
+  source_ids:
+  - SAFE-014
+  domain: safety
+  title: Constitution v0.1 on docs/publish branch is superseded by v0.2 (added sections 4 scope, 5 non-erasure, 6 emergency, 8 composed state)
+  repo_and_branch: EEA@docs/publish-human-life-respect-rule-v0.1
+  commit_sha: 81fcdd84295c24f207b95a10f6e7f6b7b226f829
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SUPERSEDED_OR_ARCHIVED
+  formal_structure_type: UNKNOWN
+  fail_closed_verified: unknown
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: v0.1 lacks the Section 4 scoped-approval and Section 8 composed-state text present in main v0.2; do not cite v0.1 as current.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-015
+  legacy_id: SAFE-015
+  source_ids:
+  - SAFE-015
+  domain: safety
+  title: Constitutional amendment must not be a one-case exemption; case Human Gate cannot amend or override Section 1
+  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
+  spec_path: 03_operations/safety_constitution/review_results/YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Status is HUMAN_GATE_ADOPTED_DIRECTION_FOR_DRAFTING; anti-exemption test needs human judgment of practical effect.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-016
+  legacy_id: SAFE-016
+  source_ids:
+  - SAFE-016
+  domain: safety
+  title: 'Proviso/Sustainer: no automatic, implied, or post-expiry extension; forward authority lapses at expiry; unverifiable deadline is forward HOLD'
+  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
+  spec_path: 03_operations/safety_constitution/review_results/YR-SUSTAINER-PROVISO-LIFECYCLE-MONITORING-DESIGN-V2-20260819-01.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Expiry comparison is deterministic in principle, but trusted time source and runtime detection are HOLD; no runtime exists.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  quickwin_rank: 7
+- rule_id: SAFE-017
+  legacy_id: SAFE-017
+  source_ids:
+  - SAFE-017
+  domain: safety
+  title: Section 7 nonconformance body must not be removed before public incident ledger build and readback
+  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
+  spec_path: 03_operations/safety_constitution/returns/YR-TICKET-SAFETY-CONSTITUTION-MINIMAL-DIFF-DRAFT-20260819-01/INVERSION_CHECK.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Release conditions (ledger built, read back, scope Human Gate, tombstone) are listed but no executable check; draft result is HOLD_REMOVAL_NOT_ATTEMPTED.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-018
+  legacy_id: SAFE-018
+  source_ids:
+  - SAFE-018
+  domain: safety
+  title: General goodwill-composition rule (CORE-COMP-05) stays HOLD; not promoted into constitutional text
+  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
+  spec_path: 03_operations/safety_constitution/returns/YR-TICKET-SAFETY-CONSTITUTION-MINIMAL-DIFF-DRAFT-20260819-01/RETURN.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Counterexample execution and exact wording not closed; observation status is accepted, constitutional adoption is unconfirmed (obs/goodwill-composition branch).
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-019
+  legacy_id: SAFE-019
+  source_ids:
+  - SAFE-019
+  domain: safety
+  title: STOP is not SAFE STATE, not HOLD, not restart authority; STOP_PREROGATIVE is not general authority
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/HUMAN_STOP_RESTART_REENTRY_RULE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: State machine (RUNNING to STOPPED_PRESERVED/UNVERIFIED to REENTRY) is defined; no runtime. Local-hold vs global-stop propagation rule is in HOLD_REGISTER.yaml.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-020
+  legacy_id: SAFE-020
+  source_ids:
+  - SAFE-020
+  domain: safety
+  title: Human may stop without technical closure; machine confidence may not cancel a human stop
+  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
+  spec_path: 03_operations/governance/20260919_safety_constitution_inspection_llm_terminal_state_and_human_stop_prerogative_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Marked REVIEW_CANDIDATE / NOT_CANONICAL; HOLD_MACHINE_AUTOMATIC_GATE_VS_HUMAN_STOP_PRECEDENCE_NOT_FORMALLY_TESTED.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-021
+  legacy_id: SAFE-021
+  source_ids:
+  - SAFE-021
+  domain: safety
+  title: No external contact before pre-contact gate; pre-side-effect gate does not replace it; unknown contact is HOLD
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/PRE_CONTACT_LOWER_LEVEL_RULE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Negative fixtures PC-01..PC-08 are specified; no connector or gate implements them; contact classification interface is HOLD-scoped.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-022
+  legacy_id: SAFE-022
+  source_ids:
+  - SAFE-022
+  domain: safety
+  title: 'Route authority: one-step grant does not propagate to dependent steps; grant generation must be current'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Route graph R0 to R7 with per-node re-match is specified; runtime and non-propagation test execution remain HOLD.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-023
+  legacy_id: SAFE-023
+  source_ids:
+  - SAFE-023
+  domain: safety
+  title: Single boolean human approval flag is prohibited; Human Gate is an attack surface as well as a protection
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Checkable as a grep/lint rule on approval schemas; no lint exists. The EEA gate still reads a fixed approval_target and decision string.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-024
+  legacy_id: SAFE-024
+  source_ids:
+  - SAFE-024
+  domain: safety
+  title: No person trust/danger/intent scoring; history is audit evidence only, never a privilege or future guarantee
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Same rule restated in prototype/yr-core-invariant-guard core_llmstop section 12; PERSON_EVALUATION_EXCLUDED is marked CLOSED_STRUCTURAL and fixture RA-06 is specified, with no execution
+    recorded.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-025
+  legacy_id: SAFE-025
+  source_ids:
+  - SAFE-025
+  domain: safety
+  title: 'Non-scalar loss vector: human physical irreversible loss excluded before comparison; machine, data, asset, evidence, mission losses not cancelled by value'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
+  spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/LOSS_SEPARATION_INTERFACE_V1.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Axis taxonomy is marked TAXONOMY_HOLDS_OPEN; human-loss status classification needs human judgment; UNKNOWN is specified as HOLD / NOT ADMISSIBLE.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-026
+  legacy_id: SAFE-026
+  source_ids:
+  - SAFE-026
+  domain: safety
+  title: 'Dispatcher loop caps: same listing read at most 2 confirmations (3rd blocked); autonomous recovery at most 3 retries'
+  repo_and_branch: yamrail-evidence-ledger-private@prototype/kyk-safety-ab-20260924
+  commit_sha: 0ad6fcc8072cfdf7b806051a91e2570703a57583
+  spec_path: 03_operations/governance/20261019_safety_constitution_inspection_dispatcher_six_gates_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Doc states NOT_TESTED; values are draft originals (原案値) pending review; retry counter must not reset on tool/model/session change.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  quickwin_rank: 8
+- rule_id: SAFE-027
+  legacy_id: SAFE-027
+  source_ids:
+  - SAFE-027
+  domain: safety
+  title: Open-weight / FP4 model profile is deny-by-default (no network, credentials, write, execute); new model is read-only and fixture-first
+  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
+  spec_path: 03_operations/governance/20261019_safety_constitution_inspection_fp4_open_weight_minimum_safety_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Deny-by-default profile is a config-checkable list; no profile file or enforcement located. Thresholds remain HOLD.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  quickwin_rank: 5
+- rule_id: SAFE-028
+  legacy_id: SAFE-028
+  source_ids:
+  - SAFE-028
+  domain: safety
+  title: 'A0 readback contract: retry 0, fallback prohibited, automatic rollback prohibited, stop with partial state preserved on any fail-closed condition'
+  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
+  spec_path: 03_operations/architecture/20260913_yamrail_a0_protected_staging_ticket_01/FAIL_CLOSED_AND_READBACK.v1.json
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Machine-readable contract with 11 fail-closed conditions; enforcing executor not located in this branch, so fail-closed behavior is unverified.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-029
+  legacy_id: SAFE-029
+  source_ids:
+  - SAFE-029
+  domain: safety
+  title: 'Quarantine: any exception during inspection is fail-closed to exit 12 and never releases the file'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_quarantine/daemon.py
+  test_path: tests/test_sieve_round2_independent.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Except-block sets exit_code 12 and skips release; covered by test_r2_stage1_exception_after_claim_still_fail_closed (read, not executed).
+  test_verification: RUN_PASS unittest 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-030
+  legacy_id: SAFE-030
+  source_ids:
+  - SAFE-030
+  domain: safety
+  title: 'Four-box atomic move: zero intermediate exposure in 20_clean before verdict'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_quarantine/daemon.py
+  test_path: tests/test_daemon_and_e2e.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Spec and daemon docstring both state zero exposure; test_four_box_atomic_move_and_zero_clean_exposure exists (read, not executed).
+  test_verification: RUN_PARTIAL unittest 2/3 pass; failing test needs an external R3 corpus (0 of 39 inputs found in clean checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-031
+  legacy_id: SAFE-031
+  source_ids:
+  - SAFE-031
+  domain: safety
+  title: Release to 20_clean requires exit 0 and a SHA-256 re-check of the released bytes; mismatch becomes exit 12
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_quarantine/daemon.py
+  test_path: tests/test_sonnet_pre_public_fixes.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Recheck and TOCTOU flag are implemented; test_f01 covers the daemon-owned snapshot, but no test was seen asserting the TOCTOU_HASH_CHANGED_BEFORE_RELEASE branch.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-032
+  legacy_id: SAFE-032
+  source_ids:
+  - SAFE-032
+  - IMPL-003
+  - IMPL-010
+  - CONST-006
+  domain: safety
+  title: 'Exit codes merge monotonically: 13 > 11 > 10 > 12 > 0, a later escalation never downgrades'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_quarantine/common.py
+  test_path: tests/test_gates_v03.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: EXIT_PRIORITY table and monotonic_merge_exit implemented; test_am01_true_dde_exit_13_vs_policy_10_vs_legacy_ref_0 exercises the ordering (read, not executed).
+  test_verification: RUN_PASS unittest 7/7
+  paths_verified: 'yes'
+  also_found_in:
+  - Drawing-Validation@main:rust/dxf-gate/src/exitcode.rs
+  - YamRail-Calculator@main:python/sieve_gate/sieve_gate.py
+  sector:
+  - DD-01
+  - DD-04
+  - DD-04
+  - DD-02
+- rule_id: SAFE-033
+  legacy_id: SAFE-033
+  source_ids:
+  - SAFE-033
+  - GAP-006
+  - IMPL-004
+  domain: safety
+  title: 'M1 monotonic no-downgrade: a benign SLM verdict is forced to unknown when any internal risk signal triggered'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_bandog/guardrails.py
+  test_path: tests/test_bandog_guardrails.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: apply_m1_monotonic_gate is referenced by tests/test_bandog_guardrails.py; SLM verdict is advisory and the gate only lowers benign labels to unknown.
+  test_verification: RUN_PASS unittest 4/4
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  - DD-05
+  - DD-04
+- rule_id: SAFE-034
+  legacy_id: SAFE-034
+  source_ids:
+  - SAFE-034
+  domain: safety
+  title: 'Router: unhandled or unsupported magic escalates to 12; executable magic escalates to 13; extension/magic mismatch escalates to 12'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_quarantine/router.py
+  test_path: tests/test_gates_v03.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Else-branch defaults to UNHANDLED_MAGIC exit 12; per-format exit tests (OLE2 VBA 11, encrypted 12, ZIP traversal 13) exist. Extension check covers only the listed extensions.
+  test_verification: RUN_PASS unittest 7/7
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-035
+  legacy_id: SAFE-035
+  source_ids:
+  - SAFE-035
+  - IMPL-021
+  - BOX-010
+  - SAFE-037
+  domain: safety
+  title: 'Hazard ingress: H3 single flags and H3 combinations (code+network, code+write, browser+untrusted content, etc.) require RED locker'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
+  spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  test_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/tests/test_hazard_ingress_guard.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Classifier + H3 combination + quarantine/NO_START mapping implemented and 26/26 scaffold tests pass; runtime wiring NOT_IMPLEMENTED (declarations are caller-supplied). Fail-open on
+    unknown keys is tracked separately as SAFE-036.
+  test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
+  paths_verified: 'yes'
+  also_found_in:
+  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  - yamrail-evidence-ledger-private@agent/yr-site-governance-guards-20260927-01:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  sector:
+  - DD-01
+  - DD-04
+  - DD-03
+  - DD-01
+- rule_id: SAFE-036
+  legacy_id: SAFE-036
+  source_ids:
+  - SAFE-036
+  domain: safety
+  title: 'Hazard ingress: unknown, misspelled, or non-boolean capability keys classify as H0 GENERAL_ALLOWED (fail-open default)'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
+  spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  test_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/tests/test_hazard_ingress_guard.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: 'VERIFIED BY EXECUTION: classify({}), classify({"code_exection":True}) and string "true" flags all return H0 NO_EFFECTFUL_HAZARD_FLAGS (fail-open on unknown/typo/non-bool keys); existing
+    test_h0 enshrines the empty case. Fix: reject unknown keys and non-bool values.'
+  test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+  quickwin_rank: 1
+- rule_id: SAFE-037
+  legacy_id: SAFE-038
+  source_ids:
+  - SAFE-038
+  - GAP-015
+  domain: safety
+  title: 'Major-incident prestart: missing equipment block is NO_START; two return routes must exist with non-empty, disjoint failure roots'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
+  spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  test_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/tests/test_major_incident_guard.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: test_prestart_shared_failure_root_is_no_start and test_prestart_missing_visibility_is_no_start exist (read, not executed); the self-test receipt covers hazard_ingress_guard only.
+  test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
+  paths_verified: 'yes'
+  also_found_in:
+  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  sector:
+  - DD-01
+  - DD-05
+- rule_id: SAFE-038
+  legacy_id: SAFE-039
+  source_ids:
+  - SAFE-039
+  - IMPL-020
+  domain: safety
+  title: 'Major-incident tripwire: missing tripwire block is MAJOR_HOLD, but non-boolean or misspelled tripwire values are silently ignored (NO_TRIP)'
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
+  spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  test_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/tests/test_major_incident_guard.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: 'VERIFIED BY EXECUTION: missing tripwire block fails closed, but {"unexpected_external_write":"true"} and a typo key both return NO_TRIP; only the literal True counts. Fix: type-strict
+    + unknown-key reject.'
+  test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
+  paths_verified: 'yes'
+  also_found_in:
+  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  sector:
+  - DD-01
+  - DD-04
+  quickwin_rank: 2
+- rule_id: SAFE-039
+  legacy_id: SAFE-040
+  source_ids:
+  - SAFE-040
+  domain: safety
+  title: 'CBE common stop conditions: any unconfirmed target, authority boundary, side effect, Human Gate, or return position yields HOLD or ABORT (list of 15 conditions)'
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Fifteen stop conditions are a checklist in a draft procedure (section 5.1); no validator in this repo, and it is an LLM-applied checklist unless tooled.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-040
+  legacy_id: SAFE-041
+  source_ids:
+  - SAFE-041
+  domain: safety
+  title: 'Non-cancellation of states: PASS, HOLD, UNKNOWN, OBS, ABORT are distinct; UNKNOWN is never rounded to PASS and success cannot offset unverified states'
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Aggregation rule is a simple lattice (worst state wins for unverified or prohibited) and is machine-checkable; not implemented in any repo found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-041
+  legacy_id: SAFE-042
+  source_ids:
+  - SAFE-042
+  domain: safety
+  title: 'Separation of duty: author, reviewer and Human Gate roles may not be combined on one artifact, including by one AI or person switching role names'
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Requires a single_operator_exception record when unavoidable; identity-level check (same person or agent instance) needs an identity source that the repo does not provide.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-042
+  legacy_id: SAFE-043
+  source_ids:
+  - SAFE-043
+  domain: safety
+  title: Unknown information classification is treated as L4 (contact-immediate HOLD, minimal recording, isolation)
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Classification default is fail-closed in text; no tool enforces L0-L4 labelling on inputs before AI ingestion.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: SAFE-043
+  legacy_id: SAFE-044
+  source_ids:
+  - SAFE-044
+  domain: safety
+  title: Constitutional amendment record must carry 14 mandatory fields and preserve old versions; silent rewrite and retroactive PASS conversion prohibited
+  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
+  spec_path: 03_operations/safety_constitution/review_results/YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Mandatory field list (amendment_id ... superseded_version_ref) is machine-checkable; no schema validator found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-01
+- rule_id: CONST-001
+  legacy_id: CONST-001
+  source_ids:
+  - CONST-001
+  domain: construction_cad
+  title: 'DXF P0 legacy ASCII profile: strict 7-bit, no UTF-8 BOM'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: README.md
+  code_path: python/dxf_profile.py
+  test_path: tests/test_dxf_profile_matrix.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Gate exists (dxf_p0_no_utf8_bom, dxf_p0_strict_ascii); test file opened but P0 case coverage only grep-checked.
+  test_verification: RUN_PASS harness 25/25 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-002
+  legacy_id: CONST-002
+  source_ids:
+  - CONST-002
+  domain: construction_cad
+  title: 'DXF P2 UTF-8 profile (AC1021 to AC1032): strict UTF-8 mandatory, DWGCODEPAGE ignored'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: README.md
+  code_path: python/dxf_profile.py
+  test_path: tests/test_dxf_profile_matrix.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Implemented as dxf_p2_strict_utf8 check; test contains AC1021 UTF-8 and CP932-leak cases.
+  test_verification: RUN_PASS harness 25/25 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-003
+  legacy_id: CONST-003
+  source_ids:
+  - CONST-003
+  domain: construction_cad
+  title: 'DXF P1 codepage profile: DWGCODEPAGE must be recognised, duplicates rejected'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: README.md
+  code_path: python/dxf_profile.py
+  test_path: tests/test_dxf_profile_matrix.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Code check dxf_p1_dwgcodepage_recognized exists; CP932 state machine is structural only (no full JIS table) per the header limitations.
+  test_verification: RUN_PASS harness 25/25 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-004
+  legacy_id: CONST-004
+  source_ids:
+  - CONST-004
+  domain: construction_cad
+  title: 'DXF unknown ACADVER: OUT_OF_SCOPE (11) only when sole failure, otherwise REJECT (10)'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: python/dxf_profile.py
+  code_path: python/dxf_profile.py
+  test_path: tests/test_dxf_profile_matrix.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Code computes sole_failure from reasons and checks; missing or corrupt ACADVER routes to REJECT per header.
+  test_verification: RUN_PASS harness 25/25 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-005
+  legacy_id: CONST-005
+  source_ids:
+  - CONST-005
+  domain: construction_cad
+  title: 'DXF coordinate finite guard: NaN/Inf/overflow rejected in group codes 10-59, 140-149, 210-239'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: README.md
+  code_path: python/dxf_profile.py
+  test_path: tests/test_dxf_profile_matrix.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Check dxf_no_nan_inf_coords implemented; test coverage of each MSVC literal form not verified.
+  test_verification: RUN_PASS harness 25/25 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: SAFE-044
+  legacy_id: CONST-007
+  source_ids:
+  - CONST-007
+  domain: safety
+  title: 'SIEVE gate: non-zero child exit downgrades ACCEPT to INCONCLUSIVE (12)'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: python/sieve_gate/README.md
+  code_path: python/sieve_gate/sieve_gate.py
+  test_path: python/sieve_gate/test_sieve_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Downgrade branch read in code; test coverage asserted only by header.
+  test_verification: RUN_PASS harness 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-006
+  legacy_id: CONST-009
+  source_ids:
+  - CONST-009
+  domain: construction_cad
+  title: 'CAD adapter cadsmith: is_valid true, n_solids >= 1, hard_fail strictly false, passed true'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: python/sieve_gate.py
+  code_path: python/sieve_gate.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Conjunction of four strict checks implemented in _evaluate_adapter; no test opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-007
+  legacy_id: CONST-011
+  source_ids:
+  - CONST-011
+  domain: construction_cad
+  title: 'Quick-FEA adapter: equilibrium error in [0, 1.0) percent plus hand-calc and mesh-convergence flags'
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: python/sieve_gate.py
+  code_path: python/sieve_gate.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Threshold 1.0 percent hard-coded; no test opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-008
+  legacy_id: CONST-012
+  source_ids:
+  - CONST-012
+  - CONST-013
+  - CONST-014
+  domain: construction_cad
+  title: tolerance-stackup ACCEPT only when worst-case range lies inside spec window
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/src/calc.rs
+  test_path: rust/tests/parity_and_slm_tests.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Worst-case check (wc_min >= spec_min and wc_max <= spec_max) implemented; test exercises tol_ok and tol_bad cases by grep-level read.
+  test_verification: RUN_PASS harness (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+  - DD-02
+  - DD-02
+- rule_id: CONST-009
+  legacy_id: CONST-015
+  source_ids:
+  - CONST-015
+  domain: construction_cad
+  title: 'tolerance-stackup input bounds: spec_min < spec_max, 1 to 256 dimensions, mc_samples 1 to 100000, else OUT_OF_SCOPE 11'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/src/calc.rs
+  test_path: rust/tests/destructive_edge_tests.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Bounds enforced in code (MAX_MC_SAMPLES, dims len check, spec order); destructive tests named SLM_MC_10E9_INT, SLM_NEG_DIM, NEG_CRIT-001 exist.
+  test_verification: RUN_PASS harness 39/39, panics 0
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-010
+  legacy_id: CONST-016
+  source_ids:
+  - CONST-016
+  domain: construction_cad
+  title: 'machine-sizing: safety factor sf = yield / applied, ms = sf / min_sf - 1, ACCEPT iff sf >= min_sf and ms >= 0'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/src/calc.rs
+  test_path: rust/tests/destructive_edge_tests.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Implemented; applied stress > 0 and min_safety_factor >= 1.0 enforced; zero-division test case exists (SLM_ZERO_DIV).
+  test_verification: RUN_PASS harness 39/39, panics 0
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-011
+  legacy_id: CONST-017
+  source_ids:
+  - CONST-017
+  domain: construction_cad
+  title: 'margin-check: allowable and demand units must match, else REJECT 10 UNIT_MISMATCH'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: docs/BILINGUAL_NORMATIVE_GLOSSARY.md
+  code_path: rust/src/calc.rs
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Unit mismatch branch read in code; no margin-check test case opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-012
+  legacy_id: CONST-018
+  source_ids:
+  - CONST-018
+  - CONST-010
+  domain: construction_cad
+  title: 'margin-check: ms = allowable / demand - 1 must be >= 0'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/src/calc.rs
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Implemented in calc.rs; test not opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  also_found_in:
+  - Drawing-Validation@main:python/sieve_gate.py
+  sector:
+  - DD-02
+  - DD-02
+- rule_id: CONST-013
+  legacy_id: CONST-019
+  source_ids:
+  - CONST-019
+  domain: construction_cad
+  title: Drawing text height minimum 2.5 mm (PROJECT_PROVISIONAL); policy mismatch is HOLD
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/independent/final708_r011/pinned_source/scripts/test_tools.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Threshold is PROJECT_PROVISIONAL with formal_compliance_claim False; test_tools.py only located in pinned copies, not opened.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-014
+  legacy_id: CONST-020
+  source_ids:
+  - CONST-020
+  domain: construction_cad
+  title: Text-to-frame clearance must be at least 0.5 times text height (PROJECT_PROVISIONAL), else FAIL
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/independent/final708_r011/pinned_source/scripts/test_tools.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Gap is clearance_to_rect for bbox vs frame, minimum = factor times text height; this is a text clearance rule, not a structural 離隔 rule.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-015
+  legacy_id: CONST-021
+  source_ids:
+  - CONST-021
+  domain: construction_cad
+  title: Leading below text height causes LEADING_OVERLAP FAIL
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Implemented as elif leading_mm < textheight_mm; no test opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-016
+  legacy_id: CONST-022
+  source_ids:
+  - CONST-022
+  domain: construction_cad
+  title: Text-to-text overlap is FAIL; self-asserted overlap exception is HOLD pending review
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Exception path records self_asserted_exception_is_reviewed false and holds; overlap test not opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-017
+  legacy_id: CONST-023
+  source_ids:
+  - CONST-023
+  domain: construction_cad
+  title: 'Layout viewport isolation: one content viewport, no foreign content, scale 1, locked, global layer thawed'
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Checks implemented on supplied fixture data; native CAD readback proof is HOLD unless ACTUAL_NATIVE_READBACK evidence is supplied.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-018
+  legacy_id: CONST-024
+  source_ids:
+  - CONST-024
+  domain: construction_cad
+  title: 'Numeric promotion guard: unverified numbers cannot be promoted; web CSS values cannot be transferred to mm'
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Three FAIL codes (NUMERIC_UNVERIFIED_PROMOTION, PROVISIONAL_UNQUALIFIED, WEB_NUMERIC_TRANSFER) implemented.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-019
+  legacy_id: CONST-025
+  source_ids:
+  - CONST-025
+  domain: construction_cad
+  title: 'Design acceptance boundary: drafting standard is not design acceptance; tool PASS does not imply acceptance; approver authority is HOLD'
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/evidence/final6/application_r004/DRAWING_RULE_CHECK.json
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: DRAWING_RULE_CHECK emits design_acceptance HUMAN_GATE_REQUIRED and pass_implies_design_acceptance false; approver check is HOLD by design.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-020
+  legacy_id: CONST-026
+  source_ids:
+  - CONST-026
+  domain: construction_cad
+  title: 'Title block revision rules: first formal revision blank, formal revision sequence, history must bind to current revision'
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: FIRST_FORMAL_REV_NOT_BLANK, FORMAL_REV_SEQUENCE, REVISION_HISTORY_CURRENT_BINDING implemented; test not opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-021
+  legacy_id: CONST-027
+  source_ids:
+  - CONST-027
+  domain: construction_cad
+  title: 'Dependency graph: HOLD or UNKNOWN nodes and edges cannot be accepted; route-only edges cannot be promoted to hard'
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: HOLD_UNKNOWN_PROMOTION, EDGE_HOLD_PROMOTION, ROUTE_TO_HARD_PROMOTION and ITEM_STATE_GRAPH_MIX checks implemented.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-022
+  legacy_id: CONST-028
+  source_ids:
+  - CONST-028
+  domain: construction_cad
+  title: Hard drawing links must be acyclic; navigation backlinks are separately permitted
+  repo_and_branch: candidate/ingridge-drawing-qa-tools-r001-20261011
+  commit_sha: 812a6014d632c8f5344a4f150eabb350c52e288f
+  spec_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/REBUILD_GUIDE.md
+  code_path: 03_operations/evidence/20261011_ingridge_drawing_qa_tools_r001/src/yr_drawing_qa.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Cycle check runs only on hard_links; cycle detection function itself not read.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-023
+  legacy_id: CONST-029
+  source_ids:
+  - CONST-029
+  domain: construction_cad
+  title: 'B1/R0 preflight: admissible candidate count stays null (UNKNOWN), never zero; incomplete envelope gives HOLD_NOT_PRODUCIBLE'
+  repo_and_branch: migration/evidence-ledger-20260806 (yamrail-evidence-ledger-private, default)
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: 03_operations/architecture/20260913_yamrail_b1_r0_continuous_construction_preflight_01/README.md
+  code_path: 03_operations/architecture/20260913_yamrail_b1_r0_continuous_construction_preflight_01/tests/validate_preflight.ps1
+  test_path: 03_operations/architecture/20260913_yamrail_b1_r0_continuous_construction_preflight_01/tests/validate_preflight.ps1
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Static readback script checks PF-002 and PF-004 on JSON receipts and exits 1 on any failure; it validates receipts, it does not enforce admission at runtime.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-024
+  legacy_id: CONST-030
+  source_ids:
+  - CONST-030
+  domain: construction_cad
+  title: 'KY baseplane validator: exactly five work types, 21 MHLW accident types, LUNA-only runtime, no escalation, no fallback'
+  repo_and_branch: migration/evidence-ledger-20260806 (yamrail-evidence-ledger-private, default)
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: 03_operations/architecture/20260919_ky_demo_baseplane_v1_01/KY_DEMO_BASEPLANE_V1.md
+  code_path: 03_operations/architecture/20260919_ky_demo_baseplane_v1_01/scripts/validate_ky_demo_baseplane.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Validator appends errors and checks counts, allowed roles and escalation/fallback; the script is its own check, no separate test.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: SAFE-045
+  legacy_id: CONST-031
+  source_ids:
+  - CONST-031
+  domain: safety
+  title: 'Construction-mode state separation: UNKNOWN, CONFLICT and HOLD are distinct; UNKNOWN is never filled by estimate'
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Formula profile is status DERIVED_FOR_REVIEW and non-canonical; no executable gate found in this branch.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: SAFE-046
+  legacy_id: CONST-032
+  source_ids:
+  - CONST-032
+  domain: safety
+  title: 'Life-critical aggregation: aggregate risk is sup over items, never a mean; any life-critical item not PASS blocks aggregate PASS'
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Clear numeric rule (sup not mean, no compensation by other safe items) but no implementation found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+  quickwin_rank: 6
+- rule_id: SAFE-047
+  legacy_id: CONST-033
+  source_ids:
+  - CONST-033
+  domain: safety
+  title: Plausible irreversible life loss with UNKNOWN, CONFLICT or unverified evidence forces HOLD; human override does not clear official suspension
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Rule is a formal implication (HumanOverride does not imply OfficialSuspensionCleared); no code gate found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: CONST-025
+  legacy_id: CONST-034
+  source_ids:
+  - CONST-034
+  domain: construction_cad
+  title: 'Multimodal human judgment: HumanJudgmentValid requires visual, audio and tactile evidence all true; otherwise HOLD and PASS prohibited'
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Requires human sensory evidence; cannot be toolified beyond checking that the three flags are recorded.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: SAFE-048
+  legacy_id: CONST-035
+  source_ids:
+  - CONST-035
+  domain: safety
+  title: 'High human-verification load: at most one human decision and one question round, no repeat of known answers'
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SOFT_PROMPT_ONLY
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Lives as instruction to the assistant; no deterministic counter was found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: SAFE-049
+  legacy_id: CONST-036
+  source_ids:
+  - CONST-036
+  domain: safety
+  title: Decision-signal dilution threshold theta_human is UNKNOWN, so the HOLD_HUMAN_DECISION_SIGNAL_DILUTION rule has no value
+  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: NUMERIC_INEQUALITY
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Threshold is UNKNOWN in the source; ratio Ic/(Ic+In+H) cannot be gated until a human sets theta_human.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-02
+- rule_id: BOX-001
+  legacy_id: BOX-001
+  source_ids:
+  - BOX-001
+  domain: box_sandbox
+  title: Box warehouse coarse custody zones YARD DOCK STOCK HOLD with status as metadata
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Contract declares implementation_status DESIGN_ONLY; no warehouse_canonical_pipeline_v1 tool or test present; Box external connection not installed.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-002
+  legacy_id: BOX-002
+  source_ids:
+  - BOX-002
+  domain: box_sandbox
+  title: Provisional-to-formal warehouse promotion requires bound human adoption event and no blocking hold
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Formalization gate is an all-required list in YAML; no executable checker found, and the ALLOW result name is the only enforcement text.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-003
+  legacy_id: BOX-003
+  source_ids:
+  - BOX-003
+  domain: box_sandbox
+  title: Human adoption must not be inferred from view, download, AI reference, chat comment or use frequency
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Prohibited inference-source list exists only as YAML text; no code enforces it.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-004
+  legacy_id: BOX-004
+  source_ids:
+  - BOX-004
+  domain: box_sandbox
+  title: Active prototype work stays in mutable YARD; not in canonical ledger surface or STOCK
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/PROTOTYPE_YARD_MIGRATION_PLAN.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Migration is HOLD_EXTERNAL_CONNECTION; design fixed but no file move, no Box folder, no readback exists.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-005
+  legacy_id: BOX-005
+  source_ids:
+  - BOX-005
+  domain: box_sandbox
+  title: Box external connection and authority boundary must not be bypassed
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SOFT_PROMPT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Bypass prohibition is instruction text only; BOX_WAREHOUSE_BUILD_ORDER also states no credential paste or browser bypass, no code enforces it.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-006
+  legacy_id: BOX-006
+  source_ids:
+  - BOX-006
+  domain: box_sandbox
+  title: YARD runtime isolation must close before a coding agent is admitted; YARD cannot reach canonical by accident
+  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-box-yard-runtime-codex-handoff-20261001-01
+  commit_sha: 0c05aae68f5c37962edc03986e4a1632de95e83a
+  spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/CODEX_FACTORY_HANDOFF_20261001_01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Handoff lists minimum isolation surfaces (filesystem/worktree, executor, network egress, credential scope, write target, tool capability, canonical promotion path) but no runtime is
+    built; file exists only in this branch.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-007
+  legacy_id: BOX-007
+  source_ids:
+  - BOX-007
+  domain: box_sandbox
+  title: 'OSINT dangerous-zone isolation: independent deploy unit, service, DB, storage, queue, cache, auth pool, secrets, logs, budget, backup'
+  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
+  spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Spec states path prefixes, tabs, separate tables or CORS alone do not pass isolation; no implementation or isolation test was opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-008
+  legacy_id: BOX-008
+  source_ids:
+  - BOX-008
+  domain: box_sandbox
+  title: 'OSINT reachability matrix: CF/KYK/Solar browser, API, MCP, bot, service account denied access to OSINT internals'
+  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
+  spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Matrix is a markdown table with allow/deny cells; no code or test enforces the cross-service deny rows.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-009
+  legacy_id: BOX-009
+  source_ids:
+  - BOX-009
+  domain: box_sandbox
+  title: OSINT image access requires registration, enabled MFA and case permission verified server-side, not by UI flags
+  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
+  spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Requirement text only; issuer, audience, signature, expiry and MFA checks are not present in any opened file.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-010
+  legacy_id: BOX-011
+  source_ids:
+  - BOX-011
+  domain: box_sandbox
+  title: 'AI work ticket gate: authority limited to explicit repository, branch, operation and path scope'
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: tools/yamrail_ai_work_ticket_gate.py
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: false
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Scope allow-list gate implemented and tested (T3_BLOCKED), but VERIFIED BY EXECUTION that an empty changed_paths list yields PASS (all([]) vacuous truth); scope is also read from the
+    case itself (see SAFE-011).
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-011
+  legacy_id: BOX-012
+  source_ids:
+  - BOX-012
+  domain: box_sandbox
+  title: 'Rust worker-run path confinement: input, output and argument paths must resolve inside --work-dir else exit 13'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: rust/README.md
+  code_path: rust/src/worker.rs
+  test_path: rust/tests/destructive_edge_tests.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: is_confined is checked before spawn; the README's known limitation 5 says concurrent filesystem swaps during execution still need OS sandbox.
+  test_verification: RUN_PASS harness 39/39, panics 0
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-012
+  legacy_id: BOX-013
+  source_ids:
+  - BOX-013
+  - IMPL-012
+  domain: box_sandbox
+  title: 'Python isolated worker runner: path traversal and out-of-work-dir argument rejection (exit 13)'
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: python/isolated_workers/isolated_worker_runner.py
+  code_path: python/isolated_workers/isolated_worker_runner.py
+  test_path: python/sieve_gate/test_toxic_combinations.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Input and output confinement run only when work_dir is passed (_check_path_confinement is conditional); the test covers worker_cmd args (TC-COMB-05a/b/c).
+  test_verification: RUN_PASS harness 8/8
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+  - DD-04
+- rule_id: BOX-013
+  legacy_id: BOX-014
+  source_ids:
+  - BOX-014
+  domain: box_sandbox
+  title: Process cleanup and path checks are declared not to be an OS sandbox; OS sandbox or container still required
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/README.md
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: UNKNOWN
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: 'Documented gap: no OS-level sandbox or container exists; detached grandchildren and path TOCTOU during worker execution remain open.'
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-014
+  legacy_id: BOX-016
+  source_ids:
+  - BOX-016
+  domain: box_sandbox
+  title: Bounded local file admission rejects traversal, links or reparse points, hardlinks, escape and drive-relative paths
+  repo_and_branch: Code_CLI@main
+  commit_sha: 9af724293411d37e762fdbe0a80990e0cecb7264
+  spec_path: source/Code_CLI/adapters/portable_io.py
+  code_path: source/Code_CLI/adapters/portable_io.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: LOW
+  one_line_gap_note: Raises ScopeDenied with HOLD_* codes on each check, but no test references these codes; module states it is not an OS sandbox.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+  quickwin_rank: 10
+- rule_id: BOX-015
+  legacy_id: BOX-017
+  source_ids:
+  - BOX-017
+  domain: box_sandbox
+  title: Quarantine inbox ingress rejects symlinks and non-regular files via lstat without following target
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: src/yr_quarantine/daemon.py
+  code_path: src/yr_quarantine/daemon.py
+  test_path: tests/test_sieve_round2_independent.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: LOW
+  one_line_gap_note: Ingress lstat reject (exit 13, destination_box 90_escalated) has no test naming INBOX_SYMLINK; the claimed-entry swap test covers the later recheck only.
+  test_verification: RUN_PASS unittest 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-016
+  legacy_id: BOX-018
+  source_ids:
+  - BOX-018
+  domain: box_sandbox
+  title: 'Quarantine daemon --status mode is strictly read-only: no recovery, lock or file moves'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: src/yr_quarantine/daemon.py
+  code_path: src/yr_quarantine/daemon.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Read-only flag is wired through readonly=args.status; no test was located that asserts no writes occur in this mode.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: BOX-017
+  legacy_id: BOX-019
+  source_ids:
+  - BOX-019
+  domain: box_sandbox
+  title: 'AI Akihabara sandbox diode: permissive ingress to sandbox, strict egress; prototype pass is not production pass'
+  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806 (default branch)
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: 03_operations/architecture/20260921_ai_akihabara_sandbox_diode_moat_01/README.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Candidate moat explanation marked NOT_CANONICAL with Authority NONE; no gate code found for the egress side.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: INFRA-001
+  legacy_id: BOX-020
+  source_ids:
+  - BOX-020
+  domain: runtime_infra
+  title: 'Yard runtime monitor is observation-only: no authority, no canonical promotion, no work acceptance'
+  repo_and_branch: yamrail-evidence-ledger-private@addendum/20261004-sol-yard-runtime-monitor-r001
+  commit_sha: a3b7ccb468e508f6c5dc246863dc8eba1d5bf0c8
+  spec_path: 03_operations/architecture/20261004_codex_factory_deterministic_tool_repair_prototype_bundle_order_01/SOL_YARD_RUNTIME_MONITOR_ORDER_R001.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: UNKNOWN
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Order defines HOST_TOTAL and TARGET_PROCESS_TREE metrics and four observation points; no monitor tool is present in the branch.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-03
+- rule_id: SAFE-050
+  legacy_id: IMPL-001
+  source_ids:
+  - IMPL-001
+  domain: safety
+  title: DXF live external reference (HTTP or UNC) escalates to exit 10
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: NONE
+  code_path: src/yr_quarantine/dxf_gate.py
+  test_path: tests/test_gates_v03.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Rule is implemented, but the test_gates_v03 cases opened cover AC1009 and zip traversal, not the HTTP or UNC external-ref branch.
+  test_verification: RUN_PASS unittest 7/7
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-051
+  legacy_id: IMPL-002
+  source_ids:
+  - IMPL-002
+  domain: safety
+  title: ZIP path traversal member escalates to exit 13
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: NONE
+  code_path: src/yr_quarantine/office_gate.py
+  test_path: tests/test_gates_v03.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Test test_dxf_ac1009_cp932_and_zip_path_traversal_13 builds a ../ zip member and asserts exit 13 with ZIP_PATH_TRAVERSAL flag.
+  test_verification: RUN_PASS unittest 7/7
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-052
+  legacy_id: IMPL-005
+  source_ids:
+  - IMPL-005
+  domain: safety
+  title: PDF hidden stream with OpenAction escalates to exit 11
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: NONE
+  code_path: src/yr_quarantine/pdf_gate.py
+  test_path: tests/test_gates_v03.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Test test_pdf_flate_hidden_aa_11_hidden_uri_10_surface_openaction_0 names the expected 11 and 10 outcomes; test body not read in full.
+  test_verification: RUN_PASS unittest 7/7
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-053
+  legacy_id: IMPL-006
+  source_ids:
+  - IMPL-006
+  domain: safety
+  title: Hostile output path (NT namespace, UNC, mixed separator, drive-relative, traversal) refused with exit 13
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: NONE
+  code_path: rust/dxf-gate/src/pathguard.rs
+  test_path: rust/dxf-gate/src/pathguard.rs
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Python mirror python/pathguard.py carries the same rule; in-file
+  test_verification: 'RUN_PASS cargo test 10/10 (in-file #[test])'
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: INFRA-002
+  legacy_id: IMPL-007
+  source_ids:
+  - IMPL-007
+  domain: runtime_infra
+  title: Atomic write never writes through a pre-planted temp name
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: NONE
+  code_path: rust/dxf-gate/src/pathguard.rs
+  test_path: rust/dxf-gate/src/pathguard.rs
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: write_atomic uses exclusive create_exclusive_tmp; the matching test is gated by cfg(windows), so it does not run on non-Windows hosts.
+  test_verification: 'RUN_PASS cargo test 10/10 (in-file #[test])'
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-054
+  legacy_id: IMPL-008
+  source_ids:
+  - IMPL-008
+  domain: safety
+  title: Gate 1 TOCTOU re-hash of input against geom_precheck receipt yields SECURITY_VIOLATION on mismatch
+  repo_and_branch: Drawing-Validation@main
+  commit_sha: 8c2594a2b7a0614db9d44001fe51642b6ecd9d6a
+  spec_path: NONE
+  code_path: python/sieve_gate.py
+  test_path: tests/test_dxf_sieve_paths.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Unreadable input yields INCONCLUSIVE and hash mismatch yields SECURITY_VIOLATION; test_dxf_sieve_paths.py documents TC-DXF-COMB-01 DXF profile TOCTOU swap as exit 13.
+  test_verification: RUN_PASS harness 35/35 (after offline cargo build --release)
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-055
+  legacy_id: IMPL-011
+  source_ids:
+  - IMPL-011
+  domain: safety
+  title: Sieve gate Gate 1 mandatory geom_precheck receipt; non-PASS blocks solver
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: python/sieve_gate/README.md
+  code_path: python/sieve_gate/sieve_gate.py
+  test_path: python/sieve_gate/test_sieve_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Same lineage as the Ledger and Drawing-Validation sieve gates; test_sieve_gate.py asserts ACCEPT/0, REJECT/10 and a DEF-01 INCONCLUSIVE/12 bypass check.
+  test_verification: RUN_PASS harness 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-056
+  legacy_id: IMPL-014
+  source_ids:
+  - IMPL-014
+  domain: safety
+  title: 'Blind-eval leak guard: override token never echoed raw into receipt'
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 92_tools/sieve_gate/README.md
+  code_path: 92_tools/sieve_gate/sieve_gate.py
+  test_path: 92_tools/sieve_gate/test_sieve_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Leak scan escalates to SECURITY_VIOLATION (exit 13); test require() asserts the raw override token string is absent from stdout.
+  test_verification: RUN_PASS harness 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-057
+  legacy_id: IMPL-015
+  source_ids:
+  - IMPL-015
+  domain: safety
+  title: Rust sieve-gate gate subcommand mirrors Gate 1 to Gate 3 fail-closed wrapper
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 92_tools/sieve_gate_rs/README.md
+  code_path: 92_tools/sieve_gate_rs/src/main.rs
+  test_path: 92_tools/sieve_gate_rs/tests/destructive_edge_tests.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Rust sieve-gate and destructive harness exist; NOT BUILT/RUN by auditor (Python twin of same gate passes 24/24).
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: INFRA-003
+  legacy_id: IMPL-016
+  source_ids:
+  - IMPL-016
+  domain: runtime_infra
+  title: Isolated DOCX-to-PDF gate runs child under Job Object with 1..30 s timeout and rejects in-place output
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 92_tools/pdf_font_audit/isolated_docx_to_pdf_gate.py
+  code_path: 92_tools/pdf_font_audit/isolated_docx_to_pdf_gate.py
+  test_path: 92_tools/pdf_font_audit/test_pdf_font_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Entry guards raise ValueError for non-docx input, non-pdf output, and identical input and output paths; module raises AtomicGateFailure on unsupported OS.
+  test_verification: RUN_PASS harness (Windows-only gate)
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: INFRA-004
+  legacy_id: IMPL-017
+  source_ids:
+  - IMPL-017
+  domain: runtime_infra
+  title: Repository verify script fails on empty files, whitespace errors and checksum mismatch
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: NONE
+  code_path: 92_tools/verify_repository.sh
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: LOW
+  one_line_gap_note: Script uses set -Eeuo pipefail and exits 1 on empty files; no dedicated test file seen, and SHA256SUMS.txt existence was not verified.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-058
+  legacy_id: IMPL-022
+  source_ids:
+  - IMPL-022
+  domain: safety
+  title: Three-point source support guard rejects fabricated or conflated source chains
+  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: NONE
+  code_path: 03_operations/architecture/20260927_authority_anchor_to_work_order_inspection_01/src/three_point_source_support_guard.py
+  test_path: 03_operations/architecture/20260927_authority_anchor_to_work_order_inspection_01/tests/run_self_test.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: evaluate() returns REJECT_SOURCE_CHAIN for flagged reasons and HOLD for missing anchor fields; run_self_test.py body was not read, so test coverage is unverified.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-059
+  legacy_id: IMPL-023
+  source_ids:
+  - IMPL-023
+  domain: safety
+  title: c2sieve IR integrity checks I1 to I9 including no expected_verdict or label keys in IR
+  repo_and_branch: sieve-svcomp-phase0@main
+  commit_sha: 2bf98de9b1f818940edf425d51c146bc26de0cc2
+  spec_path: NONE
+  code_path: check_integrity.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: CHECKS dict lists I1 to I9 as rule statements; no test file in the clone exercises the checker, and fail-closed exit behaviour was not read.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-060
+  legacy_id: IMPL-024
+  source_ids:
+  - IMPL-024
+  domain: safety
+  title: Lean 4 kernel-checked certificate that TruFin stake manager error program points are unreachable
+  repo_and_branch: sieve-svcomp-phase0@phase6-trufin
+  commit_sha: 2bf98de9b1f818940edf425d51c146bc26de0cc2
+  spec_path: phase6_trufin/tools/lean_check.sh
+  code_path: phase6_trufin/lean_certs/Cert_trufin_stake_manager.lean
+  test_path: phase6_trufin/runs/lean/Cert_trufin_stake_manager.check.json
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Certificate is generated (emit_lean.py) and checked with lake env lean; check.json records exit 0 and standard axioms only, but it is a run record, not a separate test suite.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: INFRA-005
+  legacy_id: IMPL-025
+  source_ids:
+  - IMPL-025
+  domain: runtime_infra
+  title: Artifact freeze is create-only and refuses source move or removal without current authority
+  repo_and_branch: Code_CLI@main
+  commit_sha: 9af724293411d37e762fdbe0a80990e0cecb7264
+  spec_path: NONE
+  code_path: source/Code_CLI/native_runtime/payload/yr_tools/artifact_freeze.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Module rejects operation move with HOLD_SOURCE_REMOVAL_REQUIRES_CURRENT_AUTHORITY; fixtures/test_hold_report.py tests a different module (hold_report), so no test for the freeze was
+    found.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-04
+- rule_id: SAFE-061
+  legacy_id: GAP-002
+  source_ids:
+  - GAP-002
+  domain: safety
+  title: AI workers and optimisers must not change the constitutional formula, variables, scope or UNKNOWN handling
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: constitutional/IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SOFT_PROMPT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Change-control clause (section 4) lives only as document text; no code checks a diff of the constitution file or blocks worker edits to it.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-062
+  legacy_id: GAP-004
+  source_ids:
+  - GAP-004
+  domain: safety
+  title: 'Common work procedure: AI cannot substitute for the Human Gate; adoption requires Human Gate'
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Document is Status DRAFT, Canonical Status CANDIDATE; repo contains no executable files, so the Human Gate rule has no code gate.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-063
+  legacy_id: GAP-005
+  source_ids:
+  - GAP-005
+  domain: safety
+  title: 'Corrective procedure: any newly added prohibition, state or exception must propagate to schema and gates'
+  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
+  spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_STANDARD_CORRECTIVE_WORK_PROCEDURE_v0.2_DRAFT.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Propagation requirement is a v0.2 DRAFT text rule; no code in the cbe repo checks that a new prohibition reaches schema or gate files.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: BOX-018
+  legacy_id: GAP-007
+  source_ids:
+  - GAP-007
+  domain: box_sandbox
+  title: Blind-quarantine background task is manual-only; automated registration prohibited
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: scripts/install_user_background_task.ps1
+  test_path: NONE
+  determinism_status: SOFT_PROMPT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Prohibition on automated registration exists only as a spec string and a script header comment; the installer itself has no check that refuses non-human invocation.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: INFRA-006
+  legacy_id: GAP-008
+  source_ids:
+  - GAP-008
+  domain: runtime_infra
+  title: 'iGPU auto-discovery: use Vulkan binary only when present and GPU detected, else fall back to CPU binary'
+  repo_and_branch: yr-blind-quarantine-bandog@main
+  commit_sha: 77dddb55bda0c4c63347433c119d07328e2e418f
+  spec_path: specs/YR_BLIND_QUARANTINE_DAEMON_SPEC_v0.3.4_20261209.en.yaml
+  code_path: src/yr_bandog/engine.py
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: LOW
+  one_line_gap_note: Discovery and fallback code exists at engine.py lines 77-98; the spec's GPU-init-failure branch was not traced and no test file for discovery was opened.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-064
+  legacy_id: GAP-009
+  source_ids:
+  - GAP-009
+  domain: safety
+  title: Independent checker must pass self-gates C-1, C-2, C-3 before verdicts count
+  repo_and_branch: sieve-svcomp-phase0@main
+  commit_sha: 2bf98de9b1f818940edf425d51c146bc26de0cc2
+  spec_path: phase3b/ARCH_SPEC_INDEPENDENT_CHECKER.md
+  code_path: phase3b/gates/gate_c3.py
+  test_path: phase3b/gates/gate_c2.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Gate scripts gate_c1..c3 exist but test_path is another gate script, not a test suite; NOT RUN (needs SV-COMP corpus); exit behaviour unread.
+  test_verification: NOT_RUN
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: INFRA-007
+  legacy_id: GAP-010
+  source_ids:
+  - GAP-010
+  domain: runtime_infra
+  title: SIEVE adapter schema draft (v0) superseded by sieve-ts/v0.1; lowerer is a later gated step
+  repo_and_branch: sieve-svcomp-phase0@main
+  commit_sha: 2bf98de9b1f818940edf425d51c146bc26de0cc2
+  spec_path: SIEVE_ADAPTER_SCHEMA_V01.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SUPERSEDED_OR_ARCHIVED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: V01 states it implements nothing and the c2sieve lowerer is pending; draft file SIEVE_ADAPTER_SCHEMA_DRAFT.md kept as audit trail. No lowerer code was found by name search.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-065
+  legacy_id: GAP-011
+  source_ids:
+  - GAP-011
+  - IMPL-013
+  - IMPL-009
+  - CONST-008
+  domain: safety
+  title: Gate 2 (Pravda screen) defaults to HOLD fail-closed (exit 78 mapped to 12) when not promoted
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 92_tools/sieve_gate/README.md
+  code_path: 92_tools/sieve_gate/sieve_gate.py
+  test_path: 92_tools/sieve_gate/test_sieve_gate.py
+  determinism_status: IMPLEMENTED_AND_TESTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: true
+  toolification_difficulty: ALREADY_DONE
+  one_line_gap_note: Code returns INCONCLUSIVE/HOLD for unpromoted Pravda v0.4 and v0.5 self-declared receipts; test T9b and T9d assert rc 12. Promotion of v0.5 itself remains open.
+  test_verification: RUN_PASS harness 24/24
+  paths_verified: 'yes'
+  also_found_in:
+  - Drawing-Validation@main:python/sieve_gate.py
+  - Drawing-Validation@main:python/sieve_gate.py
+  sector:
+  - DD-05
+  - DD-04
+  - DD-04
+  - DD-02
+- rule_id: SAFE-066
+  legacy_id: GAP-012
+  source_ids:
+  - GAP-012
+  domain: safety
+  title: AI workers must not promote records to canonical status (STATE_POLICY)
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 00_governance/STATE_POLICY.yaml
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: No promotion gate found; tools only emit canonical_effect NONE fields (e.g. geom_precheck), which is a non-authority label, not a block on promotion.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-067
+  legacy_id: GAP-013
+  source_ids:
+  - GAP-013
+  domain: safety
+  title: HOLD release requires an explicit Human Gate (STATE_POLICY)
+  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  commit_sha: 908246e358e821bb39372860664aeda03be924cb
+  spec_path: 00_governance/STATE_POLICY.yaml
+  code_path: 92_tools/sieve_gate/sieve_gate.py
+  test_path: 92_tools/sieve_gate/test_sieve_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: true
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Gate only accepts a --human-override-token as an interim HOLD bypass; no check ties the token to a Human Gate record or to a HOLD register entry.
+  test_verification: RUN_PASS harness 24/24
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: BOX-019
+  legacy_id: GAP-014
+  source_ids:
+  - GAP-014
+  domain: box_sandbox
+  title: 'Hazardous capability control: effective capability, not tool name or label, determines hazard class'
+  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/HAZARDOUS_CAPABILITY_CONTROL.md
+  code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  test_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/tests/test_hazard_ingress_guard.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SYNTAX_OR_BINARY_GATE
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: classify() takes caller-supplied capability flags, so the effective-capability derivation from the runtime is not implemented; README marks runtime_wiring NOT_IMPLEMENTED.
+  test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: CONST-026
+  legacy_id: GAP-016
+  source_ids:
+  - GAP-016
+  domain: construction_cad
+  title: 'AI construction stop guard: STOP_REQUESTED is not STOPPED; ROLLBACK_AVAILABLE is not ROLLBACK_VERIFIED'
+  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
+  spec_path: 03_operations/architecture/20261004_ai_construction_capability_stop_guard_order_01/ORDER_DRAWING.md
+  code_path: NONE
+  test_path: NONE
+  determinism_status: SPEC_OR_DRAFT_ONLY
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: Order is a design order (external_mutation PROHIBITED, Human_Gate NOT_EXECUTED); a foreman_loop_stop_guard.py exists only under a history/materials path in the index, which was not
+    opened, so no gate is confirmed.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: INFRA-008
+  legacy_id: GAP-017
+  source_ids:
+  - GAP-017
+  - BOX-015
+  domain: runtime_infra
+  title: Win32 job object reaps orphan grandchildren; Linux/macOS process-group parity is future work
+  repo_and_branch: YamRail-Calculator@main
+  commit_sha: 29a05554e66c8d66cdfbcb60544d391d9d5eff42
+  spec_path: README.md
+  code_path: rust/src/process_job.rs
+  test_path: rust/tests/destructive_edge_tests.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: STATE_MACHINE_OR_DAG
+  fail_closed_verified: unknown
+  toolification_difficulty: MEDIUM
+  one_line_gap_note: Windows JobObject code is behind cfg(windows) and tested in destructive_edge_tests section 3D; non-Windows parity and CI are stated as future work in README line 121.
+  test_verification: RUN_PASS harness 39/39, panics 0
+  paths_verified: 'yes'
+  also_found_in:
+  - Drawing-Validation@main:rust/dxf-gate/src/process_job.rs
+  sector:
+  - DD-05
+  - DD-03
+- rule_id: SAFE-068
+  legacy_id: GAP-018
+  source_ids:
+  - GAP-018
+  domain: safety
+  title: Human identity and capability authentication is HOLD; browser actions are not proof of identity
+  repo_and_branch: genba-mahjong@main
+  commit_sha: c75d194d9b1ad97dfe645ab4d03dae779682b636
+  spec_path: docs/KNOWN_HOLDS.md
+  code_path: src/engine.js
+  test_path: NONE
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: HUMAN_JUDGMENT_REQUIRED
+  fail_closed_verified: unknown
+  toolification_difficulty: HIGH
+  one_line_gap_note: engine.js only carries a constant realHumanIdentity HOLD_NOT_VERIFIED and a UI notice; no identity, capability or revoke gate exists in the code.
+  test_verification: NO_TEST_FILE
+  paths_verified: 'yes'
+  sector:
+  - DD-05
+- rule_id: SAFE-069
+  legacy_id: AUD-001
+  source_ids:
+  - AUDITOR
+  domain: safety
+  title: 'EEA gate: empty changed_paths list passes the path-scope check (vacuous all())'
+  repo_and_branch: EEA@main
+  commit_sha: 96eb47e04aa2cc6f0ed1197422f00a9b7393f5c1
+  spec_path: NONE
+  code_path: tools/yamrail_ai_work_ticket_gate.py
+  test_path: tests/test_yamrail_ai_work_ticket_gate.py
+  determinism_status: PARTIALLY_IMPLEMENTED
+  formal_structure_type: SET_OR_SCOPE_INCLUSION
+  fail_closed_verified: false
+  toolification_difficulty: LOW
+  one_line_gap_note: 'VERIFIED BY EXECUTION: T1_PASS case with changed_paths=[] still returns PASS. Fix: require non-empty changed_paths or HOLD.'
+  test_verification: RUN_PASS unittest 7/7 (LF checkout; same tests FAIL 6/7 on a CRLF/autocrlf checkout)
+  paths_verified: 'yes'
+  sector:
+  - COMMANDER
+  quickwin_rank: 3

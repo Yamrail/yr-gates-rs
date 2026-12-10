@@ -1,0 +1,267 @@
+task_id: YR-120B-HASH-VERIFY-20261210-R001
+verified_at_utc: '2026-12-10T09:42:00Z'
+target_spec: YR-SPEC-INTENT-SCOPE-EXP-20261210-R001
+download_model_weights: false
+metadata_only_via_hf_api: true
+github_record_source:
+  repository: Yamrail/yamrail-evidence-ledger-private
+  branch: migration/evidence-ledger-20260806
+  commit_sha: 3a1cfd444d1b001b2945a4785960a1e6d40f36ea
+  commit_date_utc: '2026-10-01T02:33:42Z'
+  commit_message: 'orders: add GPT-OSS future research material acquisition order'
+  files:
+  - 03_operations/architecture/20261001_gpt_oss_future_research_material_acquisition_order_01/manifest.json
+  - 03_operations/architecture/20261001_gpt_oss_future_research_material_acquisition_order_01/README.md
+  - 03_operations/architecture/20261001_gpt_oss_future_research_material_acquisition_order_01/HUMAN_REQUEST.md
+  recorded_hf_revision_key: source_freeze.gpt_oss_120b_hf_revision_design_time
+  recorded_hf_revision: b5c939de8f754692c1647ca79fbf85e8c1e70f8a
+  per_file_sha256_in_github: false
+  note: The October 1, 2026 GitHub acquisition order pinned the exact Hugging Face commit SHA (b5c939de8f754692c1647ca79fbf85e8c1e70f8a)
+    and designated external archival storage for per-file SHA256SUMS.txt (no weight blobs or post-download SHA256SUMS.txt
+    were uploaded to GitHub). Because the Hugging Face main HEAD commit SHA today is bit-for-bit identical to the October
+    1, 2026 recorded revision (0 commits since 2025-08-26T17:25:03.000Z), Git Merkle-tree immutability guarantees exact parity
+    for all 37 files and all 24 Git LFS SHA-256 OIDs.
+  related_frozen_refs_in_same_manifest:
+    openai/gpt-oss-20b: 6cee5e81ee83917806bbde320786a8fb61efebee
+    github:openai/gpt-oss: 7b583341fe16729127f6d5b94a7b09ccae97e1a1
+    github:openai/harmony: abd677f7ac962629c808197caa1feb9e3e95d2b0
+hf_repo_id: openai/gpt-oss-120b
+hf_api_snapshot:
+  api_endpoint: https://huggingface.co/api/models/openai/gpt-oss-120b
+  tree_endpoint: https://huggingface.co/api/models/openai/gpt-oss-120b/tree/main?recursive=true
+  current_main_sha: b5c939de8f754692c1647ca79fbf85e8c1e70f8a
+  last_modified_utc: '2025-08-26T17:25:03.000Z'
+  total_commits_on_main: 17
+  total_files_in_main: 37
+  lfs_file_count: 24
+  non_lfs_file_count: 13
+  hf_mxfp4_safetensors_shard_count: 15
+  hf_mxfp4_safetensors_total_bytes: 65248893184
+  original_checkpoint_shard_count: 7
+  original_checkpoint_total_bytes: 65248869800
+  metal_bin_bytes: 65238253568
+parity_status: MATCH_MAIN
+pinned_revision_sha: b5c939de8f754692c1647ca79fbf85e8c1e70f8a
+ready_for_ablation_spec: true
+worker_model_pin_block:
+  worker_model:
+    hf_repo_id: openai/gpt-oss-120b
+    revision: b5c939de8f754692c1647ca79fbf85e8c1e70f8a
+    quantization: MXFP4 (native MoE experts, 15 safetensors shards)
+    weight_format: safetensors
+    shard_pattern: model-00000-of-00014.safetensors .. model-00014-of-00014.safetensors
+    shard_count: 15
+    total_weight_bytes: 65248893184
+    tokenizer_lfs_sha256: 0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3
+    provenance_record: Yamrail/yamrail-evidence-ledger-private@3a1cfd444d1b001b2945a4785960a1e6d40f36ea
+    parity_status: MATCH_MAIN
+    post_training: false
+file_hash_table:
+- filename: metal/model.bin
+  role: metal_weight_bin
+  size_bytes: 65238253568
+  github_sha256: null
+  hf_lfs_oid: 0f3d5b8a213f146ec29296dad5c3370844d95ba9d21e8dc49f7e61e6e9ee9042
+  git_blob_oid: c89c5068e11011c31b3f128e21055a15bfa76df6
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00000-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017896
+  github_sha256: null
+  hf_lfs_oid: 695218884684c611fe08a74751ee443f971e9bd9bc062edba822da3fe45969b7
+  git_blob_oid: 8615e64cd507449d0ff278269f6f30f6d7046047
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00001-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4115586736
+  github_sha256: null
+  hf_lfs_oid: a881aa5f561b26a22b14a8262aa61849ace349ffd73d74769e030ac90a1fcf8a
+  git_blob_oid: f446c6f97f7d27a0efbfc027362a808b24a9e2c5
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00002-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017888
+  github_sha256: null
+  hf_lfs_oid: 022478dd04398c5bdb545a5be0a6437ecc2eb53d1dbd29edafcfff4b3ddf0a41
+  git_blob_oid: 5cdecd0ac50e5a996b93321274c91789dd91b3cb
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00003-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4115586752
+  github_sha256: null
+  hf_lfs_oid: 47aee9e7b9d5bedb215042c01ccededd9bd9c30b0dddea862dc2506b9d6c74de
+  git_blob_oid: b6c1b637b64b5e1a4e84895543a2a5e9cc4567b7
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00004-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017896
+  github_sha256: null
+  hf_lfs_oid: f6c2752acda607b1d5ca52df9e75c1b9b2761e6875ff10c9bd6ddac473c0262e
+  git_blob_oid: afc330d317da75954840a29baede067bbbbc20f4
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00005-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4115586696
+  github_sha256: null
+  hf_lfs_oid: 0c8dd401544c31cb93b8459eee7da20ea2a07626a59455d7d92b85257df9b46c
+  git_blob_oid: f798bf13d63288c04d9ae46104d2b161baa4d298
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00006-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017856
+  github_sha256: null
+  hf_lfs_oid: 28d839f2e027985a8b14e45f2323798862eddb7770ee9800ea6b7c803abee489
+  git_blob_oid: 3dbd730581a2514b111231c9c09df5c2aac375c6
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00007-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4060267176
+  github_sha256: null
+  hf_lfs_oid: c8958c5f183c04f6ea959cfd90562b5128124154b2bbf979b8a22b9405b30ed8
+  git_blob_oid: b112bc3b69d95159bfad56dbcc1c152ce3482b10
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00008-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017896
+  github_sha256: null
+  hf_lfs_oid: bf1f2a88868ffc37d520dcf77d26f0e823710b5e682d473ff10f6974fa3b7517
+  git_blob_oid: 265749f8e92661a91a55affc3ce6f2b6a3a56a99
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00009-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4170906304
+  github_sha256: null
+  hf_lfs_oid: f72d34a4004241b45c332b61f8ffa124e9a913bc1ab442b66e717d3e94e741ce
+  git_blob_oid: 51713b9ccebf39dc86d49fa4f8fcf54eedaf8464
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00010-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017896
+  github_sha256: null
+  hf_lfs_oid: f48c867c2cb0a44bfc2f8768cb98e4aec9a350946fceacfebdcad5d32ad4a471
+  git_blob_oid: b990a8080b2660b011d2e505556163b90c80dd33
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00011-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4115586752
+  github_sha256: null
+  hf_lfs_oid: a06851b2cfd35f48722f823bc1ab8f7bcb4a878a5b8e975f4d3544f230454eeb
+  git_blob_oid: d81ede9c1c10d560516d500500977997ce238a43
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00012-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4064660808
+  github_sha256: null
+  hf_lfs_oid: 3af33667c307e20ae2a7648ea52653de46dd0171601ec5c696e47a2f5d5bf1e4
+  git_blob_oid: 9263e23d9dbe806b366ff16ae6526d78a74b4b73
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00013-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4625017896
+  github_sha256: null
+  hf_lfs_oid: bcbcb74b043e071d1e05471d500d74dcf661175e00878ed302ccdf1801a75aef
+  git_blob_oid: 42e0ce5ee76776d93ae36ae8bdc35040d7822f9e
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: model-00014-of-00014.safetensors
+  role: hf_mxfp4_weight_shard
+  size_bytes: 4115586736
+  github_sha256: null
+  hf_lfs_oid: 54b1be1609696c307cc5ca117b1fa54feaddebffa04e9c2db117652a01964230
+  git_blob_oid: 0cc0d7a6c234cd77a726881f98ddb0615ae95caa
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00001-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10544040680
+  github_sha256: null
+  hf_lfs_oid: 68a8dc1f8e2e5996cb702f14332a25ddf3463daeab2df68e21ca09ef181203c3
+  git_blob_oid: 80f34bea4f777d0c3762e7d49df8aa31b855d653
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00002-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10488721680
+  github_sha256: null
+  hf_lfs_oid: 19b8f0d5c7dc3195c61a711d08384a1f85624f018186da541585c0f97ac61020
+  git_blob_oid: a0165d5415ff9b14c4b67323c76573d3425699f0
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00003-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10488721688
+  github_sha256: null
+  hf_lfs_oid: 0dbccd746d50e9543e8016d0a43ab4487c7f86d72349b1ef17abdfec509d0701
+  git_blob_oid: 34dd1b9735600e96ae58a7b50dd2f326e61f7c74
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00004-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10488721672
+  github_sha256: null
+  hf_lfs_oid: bcc73cf6d18f96a2e62428758463157cc12768f410873152a50d3929a64cd049
+  git_blob_oid: a58203e49954ad7d16e1981cffa386867be30972
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00005-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10488721680
+  github_sha256: null
+  hf_lfs_oid: 15fd69843e9cc6fdf2db0efe0cf0979b49a6ba84b3a38169b2fabc5479d04a7d
+  git_blob_oid: 8495f23cf1dd31cbbee1775fe83fc20cf0ae00cf
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00006-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 10433402600
+  github_sha256: null
+  hf_lfs_oid: 3aedef2ee0a5a78a003b3f74fd6883033946b80097bf41e4f4715d95066f0588
+  git_blob_oid: 2763decb72d62523cade9e55d14e812875925e15
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: original/model--00007-of-00007.safetensors
+  role: original_checkpoint_shard
+  size_bytes: 2316539800
+  github_sha256: null
+  hf_lfs_oid: 20d5dfcad1ed6c50aa3c0da7d3f08828dba72b5f58686a987bf3a8f01659cda6
+  git_blob_oid: f705f03a6b04c570c8869e1817aba7ee2b4cdd59
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+- filename: tokenizer.json
+  role: tokenizer_lfs
+  size_bytes: 27868174
+  github_sha256: null
+  hf_lfs_oid: 0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3
+  git_blob_oid: 6ec3ef1795cbbda6b7cb7d1f114919cbe3fdd647
+  match: IMPLICIT_VIA_COMMIT_SHA_MATCH
+non_lfs_files:
+- filename: .gitattributes
+  size_bytes: 1570
+  git_blob_oid: 52373fe24473b1aa44333d318f578ae6bf04b49b
+- filename: LICENSE
+  size_bytes: 11357
+  git_blob_oid: 7a4a3ea2424c09fbe48d455aed1eaa94d9124835
+- filename: README.md
+  size_bytes: 7111
+  git_blob_oid: 7f96ce9f08c71db7e51f2dbbe67cb331d5534392
+- filename: USAGE_POLICY
+  size_bytes: 201
+  git_blob_oid: 07638fde36cfdc3e4441988729b25848e70b5fb3
+- filename: chat_template.jinja
+  size_bytes: 16738
+  git_blob_oid: dc7bb11927d29f653ba2740f2db2c688fd77592f
+- filename: config.json
+  size_bytes: 2089
+  git_blob_oid: 42300b8993060d365b1d138a35998eb70c745285
+- filename: generation_config.json
+  size_bytes: 177
+  git_blob_oid: 86f91466555bd40e3de0b1edee3d5d82f4ccdbfe
+- filename: model.safetensors.index.json
+  size_bytes: 54511
+  git_blob_oid: 3977c021440bdb471353378871e78f8c694b445a
+- filename: original/config.json
+  size_bytes: 377
+  git_blob_oid: ece4561b8e64e114d036c672b999ba38e8ae1fbb
+- filename: original/dtypes.json
+  size_bytes: 19658
+  git_blob_oid: cadb8bc1d992e4c5aeecd3beaaae9d6509ff68e1
+- filename: original/model.safetensors.index.json
+  size_bytes: 37796
+  git_blob_oid: a3a283fe7dbbf8de067cf3f71d44f1f840318d98
+- filename: special_tokens_map.json
+  size_bytes: 98
+  git_blob_oid: 73bd12e55e2004cdfff088f85092b39dba2ccdd0
+- filename: tokenizer_config.json
+  size_bytes: 4200
+  git_blob_oid: c021cddb0a9dd35b1bf83a9f145be2d9b3757891
