@@ -26,7 +26,7 @@ ARMS = ["G0", "G1", "G2", "G3"]
 MODEL = "openai/gpt-oss-120b"
 EXPECTED_REVISION = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
 CHECKPOINT = "9a960a8"
-FROZEN_PATHS = ["src", "tests", "Cargo.toml", "Cargo.lock", "tools", "artifacts"]
+FROZEN_PATHS = ["src", "tests", "Cargo.toml", "Cargo.lock", "tools"]  # core only; artifacts/ and benchmarks/ legitimately grow after the checkpoint
 ROUTER_URL = "https://router.huggingface.co/v1/chat/completions"
 HUB_URL = "https://huggingface.co/api/models/" + MODEL
 MAX_REPAIR = 3
@@ -68,6 +68,7 @@ def check_frozen_tree():
     anc = run(["git", "merge-base", "--is-ancestor", CHECKPOINT, "HEAD"], cwd=ROOT)
     if anc.returncode != 0:
         return False, "CHECKPOINT_NOT_ANCESTOR"
+    run(["git", "update-index", "-q", "--refresh"], cwd=ROOT)  # clear stat-only (CRLF/mtime) noise
     d = run(["git", "diff", "--quiet", CHECKPOINT, "--"] + FROZEN_PATHS, cwd=ROOT)
     dirty = run(["git", "status", "--porcelain", "--"] + FROZEN_PATHS, cwd=ROOT).stdout.strip()
     if d.returncode != 0 or dirty:
