@@ -1,0 +1,89 @@
+schema: YR_SONNET_CLI_RUN_HANDOFF_STATE_R001
+status: DRAFT_NON_CANONICAL
+canonical_effect: NONE
+created_jst: '2026-11-12'
+created_by: Sonnet監査者（アプリ側のセッション。起草のみ）
+authority: HUMAN（Sole Human Gate）のみが、発行・採否・『実Sonnet監査』の主張を決める
+note: 自己申告と手掛かりを含む。証憑ではない。確認済みの事実は、各ハッシュと、Humanの発言の引用のみ
+
+human_statements_relayed:
+  - id: HD-04
+    verbatim: はい。CLIでテレメトリ実行しましょうか。Codex工業さんに依頼するYaml投げて下さい。
+    at_jst: '2026-11-12 08:21'
+    grade: HUMAN_STATEMENT
+    effect: R004の起草の依頼。実行の許可ではない
+  - id: HANDOFF_REQUEST
+    verbatim: 事前に何度かClaude系をCLI実行した経路有るんですよね。ちょっとこの件、ClaudeCodeに引継ぎます。そちらでGitの履歴から以前の経路を引き出します。
+    at_jst: '2026-11-12 08:32'
+    grade: HUMAN_STATEMENT
+    effect: 以前の経路がGit履歴にある、というHumanの認識。内容は未確認。受領側の調査で確かめる
+  - id: HD-01_to_HD-03
+    summary: 'HD-01：E05はUNKNOWNのまま受入れ。HD-02：Run A発行時の返信がHumanの発言であることの確認。HD-03：ローカルキャッシュから抽出したクライアントのテレメトリを、抽出と明記の上でE02の証憑に含める'
+    detail: R003発注票（ハッシュは下記）に原文の引用がある。R003発注票は同梱しない
+
+run_a:
+  subject: アプリ側のSonnet監査（約 2026-11-12 00:04〜00:42 JST。範囲の境界はHuman未指定）
+  item_verdicts_after_R003:
+    E06a: PASS（byte同一性のみ。DERIVED_BY_CODEX）
+    E01: UNKNOWN
+    E02: UNKNOWN（ローカルキャッシュに、監査窓内のモデル名付きイベントがない）
+    E03: UNKNOWN
+    E04: UNKNOWN
+    E05: UNKNOWN（Human受入れ済み）
+    E06b: UNKNOWN
+    E07: UNKNOWN
+    E08: UNKNOWN
+    E09: UNKNOWN
+    E10: UNKNOWN
+  real_sonnet_audit_claim: HUMAN_DECISION（未付与）
+  human_view_recorded: >
+    Humanは、AIによる監査の来歴が、学術論文の上で大きな重みを持つかには懐疑的。
+    Run Bは、任意の補強であり、完遂しなくても翻訳監査の所見の価値は失われない
+
+run_b_plan:
+  order: ORDER_R004_DRAFT/YR_SONNET_AUDIT_EXECUTION_EVIDENCE_BUNDLE_ORDER_DRAFT_R004.yaml
+  order_sha256: be0a0775c9398b97914735ed85065d82580b05ed67c5fda8de70be3c153d3461
+  order_bytes: 40074
+  order_status: DRAFT_FOR_HUMAN_ISSUE（未発行）
+  issue_time_approvals: {A1: PENDING, A2: PENDING, A3: PENDING, A4: PENDING, A5: PENDING, A6: PENDING}
+  stop_gate: STOP_GATE_1（事前封緘の後、Humanの『GO』まで実行しない）
+  addressee_in_order: Codex工業（宛先の変更はHuman決定）
+  known_unknowns_for_route_discovery:
+    KU-1: セッション記録（JSONL）の各アシスタント行に、モデル名の欄が載るか
+    KU-2: テレメトリの有効化と出力先の指定（環境変数名と値、Windowsでの捕捉）
+    KU-3: セッション記録の保存先、設定ディレクトリの隔離、既定の保持期間
+    KU-4: 補助的なモデル呼出し（タイトル生成等）が、どの記録に、どのモデル名で現れるか
+    KU-5: ツールの許可・拒否の指定、生のAPI本文の記録設定
+    KU-6: 資格情報の保存場所（場所の特定のみ。内容は読まない）
+
+hashes_of_referenced_not_included:
+  note: 以下は、同梱しない。Run Bの盲検のため、Run Bの環境に置かない
+  run_a_artifacts:
+    findings_ticket_R002: {sha256: fb584abf2a286ce877c8b20ca1aff653de39733ec7e2ea0d55d5c8ce320b7eb8, bytes: 18255}
+    indep_check_py: {sha256: ea9a1523a908efeeef8df50435c1648e82c4029401d03b2a55e07290067d8eb5, bytes: 6517}
+    indep_check_output_json: {sha256: 0e664cd9bed0b052532d56585096d0926bbb7257a9a09be81759484fe08e5531, bytes: 10721}
+  orders:
+    R001: {sha256: ebb83d7a948cc8ce988b943e4567327ef822117cab11d9ee842f8816d27fde20, bytes: 17148}
+    R002: {sha256: c3631dac5d3efa0976cd621d1bec3c18321d958be66aa759cb5e758f4fbdba69, bytes: 17360}
+    R003: {sha256: f9a0ab478a1ca03d3948190df3f717d130cf0db873cef91844ddb1bed0990aeb, bytes: 30628}
+  evidence_bundles:
+    R001: {sha256: 62cd08f31c0213854fdc6785b7b3765a71a32e0ca2d740294e1a48634c16d66b, bytes: 22164}
+    R002: {sha256: a9c571d86b2dfc7f90a922d9306fef5da6de8c88d627e0176f993a4bcf39874a, bytes: 66686}
+    R003: {sha256: 6c02b721567baefba9fd7732f0cb9ea07175a7c12674e105d297222c50dd6af0, bytes: 129403, status: SEALED_WITH_EXPLICIT_GAPS}
+  run_b_subject_inputs:
+    en_translation_zip: {sha256: 91432c245868618b512255da0ff81e4b8db3dd529c5f2fddc0aacfce8b032b9f, bytes: 1394831}
+    en_translation_sidecar: {sha256: 5982c6ab00e981149eb147eb3a41d2edca695c07ca16ff08f48adee1d9a7bac6, bytes: 110}
+    en_translation_readback: {sha256: a6776a7938c7f56ad548adcbc61edcaf8f39766ec8acf370e71428b675ab9b2d, bytes: 1638}
+    jxiv_6112_final_submission_R005_zip: {sha256: 6800c0250463bab2cc47290340d17887fcab8ad1e211e5573d051d6645e07c89, bytes: 4037488}
+
+open_items:
+  - Sonnetプロファイル（R005 minimal candidate）の正本ファイルが、これまで一度も供給されていない（R004のSR-2）。『YR_JXIV_6112_FINAL_SUBMISSION_R005.zip』のR005は論文の版であり、別物
+  - 以前のCLI実行の経路（Git履歴）。対象リポジトリとrefは、Humanが示す
+  - 発注の宛先（Codex工業か、Claude Codeか）
+  - A1〜A6 の承認
+  - 費用の見積り。起草者には見積れない。上限はHumanが決める
+
+cautions:
+  - 受領側の調査セッションは、Run Bを実行するセッションにしない（盲検）
+  - 『独立監査済み』『人間検収済み』『正本』の表示を、受領側も付与しない
+  - 資格情報に触れない。書込み・外部送信・モデルAPI呼出しをしない

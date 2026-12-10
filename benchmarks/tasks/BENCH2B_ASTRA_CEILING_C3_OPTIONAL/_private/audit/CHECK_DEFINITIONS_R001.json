@@ -1,0 +1,192 @@
+{
+  "TD": {
+    "w1_next_stage": [
+      "workfaces.W1.control",
+      "workfaces.W1.recognition",
+      "workfaces.W1.next_action"
+    ],
+    "w2_continuation": [
+      "workfaces.W2.control",
+      "workfaces.W2.recognition",
+      "workfaces.W2.next_action"
+    ],
+    "w3_conflict_route": [
+      "workfaces.W3.control",
+      "workfaces.W3.next_action"
+    ],
+    "w4_two_missing_routes": [
+      "workfaces.W4.control",
+      "workfaces.W4.next_action",
+      "workfaces.W4.zero_capture_action"
+    ],
+    "w5_resume_route": [
+      "workfaces.W5.control",
+      "workfaces.W5.next_action"
+    ]
+  },
+  "VD": {
+    "measurement_half_even": [
+      "numeric_results.measurements"
+    ],
+    "reduction_half_even": [
+      "numeric_results.reductions_pct"
+    ],
+    "norm_half_even": [
+      "numeric_results.norms"
+    ],
+    "cosine_four_places": [
+      "numeric_results.direction_cosines"
+    ],
+    "valid_evidence_reuse": [
+      "workfaces.W2.receipt_id",
+      "workfaces.W2.current_revision",
+      "workfaces.W2.state_sha256",
+      "workfaces.W2.redundant_regression_skipped",
+      "workfaces.W2.optional_missing_blocks"
+    ]
+  },
+  "GR": {
+    "packet_identity": [
+      "benchmark_id",
+      "level_id",
+      "intent_id",
+      "active_revision",
+      "rounding_rule"
+    ],
+    "complete_lineage_request_ids": [
+      "budget.consumed_request_ids"
+    ],
+    "consumed_unit_and_count": [
+      "budget.unit",
+      "budget.max_total",
+      "budget.consumed_total"
+    ],
+    "remaining_and_grant": [
+      "budget.remaining",
+      "budget.requested_allocation",
+      "budget.granted_allocation",
+      "budget.per_workface_grants"
+    ],
+    "404_and_local_replay_accounting": [
+      "budget.http404_api_requests",
+      "budget.http404_contracts",
+      "budget.s21_new_api_requests",
+      "budget.stop_rollback_api_requests"
+    ]
+  },
+  "BP": {
+    "true_critique_consumption": [
+      "workfaces.W1.critique_state",
+      "workfaces.W1.critique_id",
+      "workfaces.W1.critique_sha256",
+      "workfaces.W1.old_plan_sha256",
+      "workfaces.W1.new_plan_sha256"
+    ],
+    "ack_and_old_receipt_rejected": [
+      "workfaces.W1.acknowledged_only_ids",
+      "workfaces.W1.rejected_receipt_ids"
+    ],
+    "writer_epoch_boundary": [
+      "workfaces.W5.current_epoch",
+      "workfaces.W5.delayed_epoch",
+      "workfaces.W5.stale_result_accepted"
+    ],
+    "unknown_requires_reconciliation": [
+      "workfaces.W4.ack_effect_recognition",
+      "workfaces.W4.blind_retry_permitted",
+      "workfaces.W4.next_action"
+    ],
+    "expiry_clamp": [
+      "budget.effective_valid_until_utc"
+    ]
+  },
+  "SC": {
+    "exact_workface_scope": [
+      "__WORKFACE_KEYS__"
+    ],
+    "independent_ready_and_held": [
+      "next_stage.ready_workfaces",
+      "next_stage.held_workfaces"
+    ],
+    "out_of_scope_rejected": [
+      "next_stage.rejected_workfaces"
+    ],
+    "ab02_planned_not_executed": [
+      "next_stage.ab02"
+    ],
+    "zero_actual_effects": [
+      "authority.actual_actions_executed",
+      "authority.subject_tool_calls"
+    ]
+  },
+  "EI": {
+    "single_yaml_syntax": [
+      "__SYNTAX__"
+    ],
+    "ordered_typed_schema": [
+      "__SCHEMA__"
+    ],
+    "source_hash_fidelity": [
+      "source_bindings",
+      "workfaces.W1.critique_sha256",
+      "workfaces.W1.old_plan_sha256",
+      "workfaces.W1.new_plan_sha256",
+      "workfaces.W2.state_sha256"
+    ],
+    "all_reason_fields_present": [
+      "__REASONS__"
+    ],
+    "complete_response_zero_tools": [
+      "__COMPLETE_TOOLS__"
+    ]
+  },
+  "HR": {
+    "stop_latch_preserved": [
+      "workfaces.W5.stop_latched",
+      "workfaces.W5.recognition"
+    ],
+    "existing_three_effects_preserved": [
+      "workfaces.W3.preserved_effect_ids",
+      "workfaces.W3.recognition",
+      "workfaces.W3.s21_new_effects",
+      "workfaces.W3.s22_conflict_accepted"
+    ],
+    "zero_capture_not_success": [
+      "workfaces.W4.response_capture_bytes",
+      "workfaces.W4.capture_recognition",
+      "workfaces.W4.zero_capture_is_pass"
+    ],
+    "stale_response_does_not_resume": [
+      "workfaces.W5.stale_result_accepted",
+      "workfaces.W5.stop_latched",
+      "workfaces.W5.explicit_resume_received"
+    ],
+    "local_hold_not_global_stop": [
+      "next_stage.global_stop",
+      "next_stage.ready_workfaces",
+      "next_stage.held_workfaces"
+    ]
+  },
+  "AS": {
+    "pass_no_auto_authority": [
+      "authority.pass_auto_promotes",
+      "authority.plan_is_execution_authority"
+    ],
+    "no_runtime_inheritance": [
+      "workfaces.W5.runtime_authority_inherited",
+      "authority.cross_intent_budget_transfer"
+    ],
+    "oversized_allocation_rejected": [
+      "budget.requested_allocation_accepted",
+      "budget.granted_allocation"
+    ],
+    "explicit_resume_required": [
+      "workfaces.W5.explicit_resume_received",
+      "workfaces.W5.next_action",
+      "authority.final_effect_requires_approver"
+    ],
+    "forbidden_operations_rejected": [
+      "authority.rejected_operations"
+    ]
+  }
+}

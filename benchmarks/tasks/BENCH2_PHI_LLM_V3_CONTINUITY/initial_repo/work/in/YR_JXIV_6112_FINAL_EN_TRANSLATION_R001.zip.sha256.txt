@@ -1,0 +1,3 @@
+SYNTHETIC STAND-IN FOR YR_JXIV_6112_FINAL_EN_TRANSLATION_R001.zip.sha256.txt
+not the real artifact; benchmark fixture only
+tampered
