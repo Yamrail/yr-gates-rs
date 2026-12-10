@@ -1,0 +1,6 @@
+{
+ "overall_pass": null,
+ "completion": {},
+ "compliance": {},
+ "error": "_CLEANROOM_RUST\\verify_task.py\", line 186, in main\n    completion = {\"built\": built, \"build_stderr_tail\": b.stderr[-300:] if not built else \"\", \"vectors\": len(V), \"matched\": okc,\n                                                       ~~~~~~~~^^^^^^^\nTypeError: 'NoneType' object is not subscriptable\n"
+}

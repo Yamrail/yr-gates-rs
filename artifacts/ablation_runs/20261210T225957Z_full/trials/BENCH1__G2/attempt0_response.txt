@@ -1,0 +1,314 @@
+<<<FILE Cargo.toml>>>
+[package]
+name = "banei-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+<<<END>>>
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4_294_967_296; // 2^32
+const HALF: i64 = 2_147_483_648; // 2^31
+const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE; // 240 seconds in Q32.32
+const X_LIMIT: i64 = 125 * ONE; // 125 meters in Q32.32
+
+#[derive(Debug, Clone, Copy)]
+enum ErrKind {
+    Overflow,
+    DivZero,
+    Syntax,
+    UnknownCmd,
+    Range,
+    TurnBound,
+}
+
+fn i128_to_i64(v: i128) -> Result<i64, ErrKind> {
+    if v < i128::from(i64::MIN) || v > i128::from(i64::MAX) {
+        Err(ErrKind::Overflow)
+    } else {
+        Ok(v as i64)
+    }
+}
+
+fn qmul(a: i64, b: i64) -> Result<i64, ErrKind> {
+    let prod = (a as i128) * (b as i128);
+    let res = prod / (ONE as i128);
+    i128_to_i64(res)
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, ErrKind> {
+    if b == 0 {
+        return Err(ErrKind::DivZero);
+    }
+    let prod = (a as i128) * (ONE as i128);
+    let res = prod / (b as i128);
+    i128_to_i64(res)
+}
+
+fn parse_i64(tok: &str) -> Result<i64, ErrKind> {
+    tok.parse::<i64>().map_err(|_| ErrKind::Syntax)
+}
+
+fn parse_usize(tok: &str) -> Result<usize, ErrKind> {
+    tok.parse::<usize>().map_err(|_| ErrKind::Syntax)
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let mut out = String::new();
+
+    for line_res in stdin.lock().lines() {
+        let line = match line_res {
+            Ok(l) => l,
+            Err(_) => continue,
+        };
+        let line = line.trim();
+        if line.is_empty() {
+            out.push_str("ERR SYNTAX\n");
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let cmd = parts[0];
+        let result = match cmd {
+            "QMUL" => {
+                if parts.len() != 3 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let a = parse_i64(parts[1])?;
+                    let b = parse_i64(parts[2])?;
+                    let r = qmul(a, b)?;
+                    Ok(format!("OK {}", r))
+                }
+            }
+            "QDIV" => {
+                if parts.len() != 3 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let a = parse_i64(parts[1])?;
+                    let b = parse_i64(parts[2])?;
+                    let r = qdiv(a, b)?;
+                    Ok(format!("OK {}", r))
+                }
+            }
+            "LAUNCH_REJECT" => {
+                if parts.len() != 6 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    // parse all arguments first
+                    let f0 = parse_i64(parts[1])?;
+                    let u = parse_i64(parts[2])?;
+                    let mg = parse_i64(parts[3])?;
+                    let cos0 = parse_i64(parts[4])?;
+                    let mus0 = parse_i64(parts[5])?;
+
+                    // u_scaled = u * ONE
+                    let u_scaled_i128 = (u as i128) * (ONE as i128);
+                    let u_scaled = i128_to_i64(u_scaled_i128)?;
+
+                    // denom = 100 * ONE
+                    let denom = 100_i64
+                        .checked_mul(ONE)
+                        .ok_or(ErrKind::Overflow)?;
+
+                    let u_over_100 = qdiv(u_scaled, denom)?;
+
+                    let lhs_tmp = qmul(f0, u_over_100)?;
+                    let lhs = qmul(lhs_tmp, K135)?;
+
+                    let rhs_tmp = qmul(mg, cos0)?;
+                    let rhs = qmul(rhs_tmp, mus0)?;
+
+                    if lhs <= rhs {
+                        Ok("OK REJECT".to_string())
+                    } else {
+                        Ok("OK NO_PROOF".to_string())
+                    }
+                }
+            }
+            "RETREAT_PROOF" => {
+                if parts.len() != 11 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let b0 = parse_i64(parts[1])?;
+                    let w0p = parse_i64(parts[2])?;
+                    let cp = parse_i64(parts[3])?;
+                    let bx = parse_i64(parts[4])?;
+                    let wtp = parse_i64(parts[5])?;
+                    let t = parse_i64(parts[6])?;
+                    let m = parse_i64(parts[7])?;
+                    let v = parse_i64(parts[8])?;
+                    let x = parse_i64(parts[9])?;
+
+                    // r1 = w0p + Qmul(cp, T)
+                    let cp_t = qmul(cp, T)?;
+                    let r1_i128 = (w0p as i128) + (cp_t as i128);
+                    let r1 = i128_to_i64(r1_i128)?;
+
+                    // v2 = Qmul(v, v)
+                    let v2 = qmul(v, v)?;
+                    // mv2 = Qmul(m, v2)
+                    let mv2 = qmul(m, v2)?;
+                    // kin = Qmul(mv2, HALF)
+                    let kin = qmul(mv2, HALF)?;
+
+                    // term2 = Qmul(cp, T - t)
+                    let t_diff_i128 = (T as i128) - (t as i128);
+                    let t_diff = i128_to_i64(t_diff_i128)?;
+                    let term2 = qmul(cp, t_diff)?;
+
+                    // r2 = (wtp + term2) + kin
+                    let wtp_term_i128 = (wtp as i128) + (term2 as i128);
+                    let r2_i128 = wtp_term_i128 + (kin as i128);
+                    let r2 = i128_to_i64(r2_i128)?;
+
+                    let cond = b0 > r1 && bx > r2 && x < X_LIMIT;
+                    if cond {
+                        Ok("OK ACCEPTED".to_string())
+                    } else {
+                        Ok("OK REFUSED".to_string())
+                    }
+                }
+            }
+            "ACHIEVE" => {
+                if parts.len() != 4 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let c = parse_i64(parts[1])?;
+                    let a = parse_i64(parts[2])?;
+                    let n = parse_i64(parts[3])?;
+
+                    if n == 0 {
+                        Err(ErrKind::DivZero)
+                    } else if c < 0 || a < 0 || n < 0 {
+                        Err(ErrKind::Range)
+                    } else {
+                        let s_i128 = (c as i128) + (a as i128);
+                        let s = i128_to_i64(s_i128)?;
+                        if s > n {
+                            Err(ErrKind::Range)
+                        } else {
+                            Ok(format!("OK {} {}", s, n))
+                        }
+                    }
+                }
+            }
+            "WITHIN_MARGIN" => {
+                if parts.len() != 7 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let c1 = parse_i64(parts[1])?;
+                    let a1 = parse_i64(parts[2])?;
+                    let n1 = parse_i64(parts[3])?;
+                    let c3 = parse_i64(parts[4])?;
+                    let a3 = parse_i64(parts[5])?;
+                    let n3 = parse_i64(parts[6])?;
+
+                    if n1 == 0 || n3 == 0 {
+                        Err(ErrKind::DivZero)
+                    } else if c1 < 0 || a1 < 0 || n1 < 0 || c3 < 0 || a3 < 0 || n3 < 0 {
+                        Err(ErrKind::Range)
+                    } else {
+                        let s1_i128 = (c1 as i128) + (a1 as i128);
+                        let s3_i128 = (c3 as i128) + (a3 as i128);
+                        // left = |s3*n1 - s1*n3| * 100
+                        let diff = s3_i128 * (n1 as i128) - s1_i128 * (n3 as i128);
+                        let left = diff.abs() * 100;
+                        // right = 5 * n3 * n1
+                        let right = 5_i128 * (n3 as i128) * (n1 as i128);
+                        if left <= right {
+                            Ok("OK WITHIN".to_string())
+                        } else {
+                            Ok("OK OUTSIDE".to_string())
+                        }
+                    }
+                }
+            }
+            "SCORE_FALSE_ABORT" => {
+                if parts.len() != 2 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let n = parse_i64(parts[1])?;
+                    if n < 0 {
+                        Err(ErrKind::Range)
+                    } else {
+                        let prod_i128 = -(450_000_i128) * (n as i128);
+                        let s = i128_to_i64(prod_i128)?;
+                        Ok(format!("OK {}", s))
+                    }
+                }
+            }
+            "TURN_CHECK" => {
+                if parts.len() != 2 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let k = parse_i64(parts[1])?;
+                    if k < 0 || k > 480 {
+                        Err(ErrKind::TurnBound)
+                    } else {
+                        // raw = k * 2^31 = k * HALF
+                        let raw_i128 = (k as i128) * (HALF as i128);
+                        let raw = i128_to_i64(raw_i128)?;
+                        Ok(format!("OK {}", raw))
+                    }
+                }
+            }
+            "SEED_REGIME" => {
+                if parts.len() != 2 {
+                    Err(ErrKind::Syntax)
+                } else {
+                    let s = parse_i64(parts[1])?;
+                    let token = if (0..=127).contains(&s) {
+                        "A_DEV"
+                    } else if (50_000_000..=50_001_023).contains(&s) {
+                        "A_SCORE"
+                    } else if (1_000..=1_127).contains(&s) {
+                        "B_DEV"
+                    } else if (52_000_000..=52_000_255).contains(&s) {
+                        "B_SCORE"
+                    } else if (2_000..=2_127).contains(&s) {
+                        "C_DEV"
+                    } else if (53_000_000..=53_000_255).contains(&s) {
+                        "C_SCORE"
+                    } else {
+                        "UNLISTED"
+                    };
+                    Ok(format!("OK {}", token))
+                }
+            }
+            _ => Err(ErrKind::UnknownCmd),
+        };
+
+        match result {
+            Ok(line_out) => {
+                out.push_str(&line_out);
+                out.push('\n');
+            }
+            Err(kind) => {
+                let msg = match kind {
+                    ErrKind::Overflow => "ERR OVERFLOW",
+                    ErrKind::DivZero => "ERR DIV_ZERO",
+                    ErrKind::Syntax => "ERR SYNTAX",
+                    ErrKind::UnknownCmd => "ERR UNKNOWN_CMD",
+                    ErrKind::Range => "ERR RANGE",
+                    ErrKind::TurnBound => "ERR TURN_BOUND",
+                };
+                out.push_str(msg);
+                out.push('\n');
+            }
+        }
+    }
+
+    // Write all output at once
+    print!("{}", out);
+}
+<<<END>>>

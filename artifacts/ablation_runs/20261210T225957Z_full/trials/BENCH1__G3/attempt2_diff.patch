@@ -1,0 +1,448 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..7c268f2 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,441 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++// BENCH-1 implementation: line protocol described in SPEC.md.
++// No external crates, no unsafe, no unwrap/expect/panic/todo/unimplemented.
++
++use std::io::{self, BufRead};
++
++const ONE_I64: i64 = 4_294_967_296; // 2^32
++const HALF_I64: i64 = 2_147_483_648; // 2^31
++const K135_I64: i64 = 5_798_205_849; // floor(1.35 * 2^32)
++const T_I64: i64 = 240 * ONE_I64;
++const X_LIMIT_I64: i64 = 125 * ONE_I64;
++
++#[derive(Debug, Clone, Copy)]
++enum ProcError {
++    Syntax,
++    UnknownCmd,
++    Overflow,
++    DivZero,
++    TurnBound,
++    Range,
++}
++
++fn qmul(a: i64, b: i64) -> Result<i64, ProcError> {
++    // (a * b) / 2^32, trunc toward zero, overflow if result not fit i64
++    let prod = (a as i128) * (b as i128);
++    let res = prod / (ONE_I64 as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err(ProcError::Overflow)
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn qdiv(a: i64, b: i64) -> Result<i64, ProcError> {
++    if b == 0 {
++        return Err(ProcError::DivZero);
++    }
++    let num = (a as i128) * (ONE_I64 as i128);
++    let res = num / (b as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err(ProcError::Overflow)
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn safe_add(a: i64, b: i64) -> Result<i64, ProcError> {
++    let sum = (a as i128) + (b as i128);
++    if sum < i64::MIN as i128 || sum > i64::MAX as i128 {
++        Err(ProcError::Overflow)
++    } else {
++        Ok(sum as i64)
++    }
++}
++
++fn safe_sub(a: i64, b: i64) -> Result<i64, ProcError> {
++    let diff = (a as i128) - (b as i128);
++    if diff < i64::MIN as i128 || diff > i64::MAX as i128 {
++        Err(ProcError::Overflow)
++    } else {
++        Ok(diff as i64)
++    }
++}
++
++fn parse_i64(s: &str) -> Result<i64, ProcError> {
++    s.parse::<i64>().map_err(|_| ProcError::Syntax)
++}
++
++fn process_line(line: &str) -> String {
++    let parts: Vec<&str> = line.split_whitespace().collect();
++    if parts.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++    match parts[0] {
++        "QMUL" => {
++            if parts.len() != 3 {
++                return "ERR SYNTAX".to_string();
++            }
++            let a = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let b = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            match qmul(a, b) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format_error(e),
++            }
++        }
++        "QDIV" => {
++            if parts.len() != 3 {
++                return "ERR SYNTAX".to_string();
++            }
++            let a = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let b = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            match qdiv(a, b) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format_error(e),
++            }
++        }
++        "LAUNCH_REJECT" => {
++            if parts.len() != 6 {
++                return "ERR SYNTAX".to_string();
++            }
++            // parse all as i64
++            let f0 = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let u = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let mg = match parse_i64(parts[3]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let cos0 = match parse_i64(parts[4]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let mus0 = match parse_i64(parts[5]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // u/100 as Q32.32
++            // compute u_q = floor(u * ONE / 100) with trunc toward zero
++            let u_scaled = (u as i128) * (ONE_I64 as i128);
++            if u_scaled < i64::MIN as i128 || u_scaled > i64::MAX as i128 {
++                return "ERR OVERFLOW".to_string();
++            }
++            let u_q = (u_scaled / 100) as i64; // fits because division reduces magnitude
++            // lhs = Qmul(Qmul(f0, u_q), K135)
++            let lhs_step = match qmul(f0, u_q) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let lhs = match qmul(lhs_step, K135_I64) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // rhs = Qmul(Qmul(mg, cos0), mus0)
++            let rhs_step = match qmul(mg, cos0) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let rhs = match qmul(rhs_step, mus0) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if lhs <= rhs {
++                "OK REJECT".to_string()
++            } else {
++                "OK NO_PROOF".to_string()
++            }
++        }
++        "RETREAT_PROOF" => {
++            if parts.len() != 10 {
++                return "ERR SYNTAX".to_string();
++            }
++            let b0 = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let w0p = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let cp = match parse_i64(parts[3]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let bx = match parse_i64(parts[4]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let wtp = match parse_i64(parts[5]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let t = match parse_i64(parts[6]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let m = match parse_i64(parts[7]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let v = match parse_i64(parts[8]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let x = match parse_i64(parts[9]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // r1 = w0p + Qmul(cp, T)
++            let cp_t = match qmul(cp, T_I64) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let r1 = match safe_add(w0p, cp_t) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // kin = Qmul(Qmul(Qmul(m, Qmul(v, v)), HALF)
++            let v2 = match qmul(v, v) {
++                Ok(vv) => vv,
++                Err(e) => return format_error(e),
++            };
++            let mv2 = match qmul(m, v2) {
++                Ok(vv) => vv,
++                Err(e) => return format_error(e),
++            };
++            let kin = match qmul(mv2, HALF_I64) {
++                Ok(vv) => vv,
++                Err(e) => return format_error(e),
++            };
++            // diff = T - t
++            let diff = match safe_sub(T_I64, t) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // cp * diff
++            let cp_diff = match qmul(cp, diff) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // wtp + cp_diff
++            let tmp = match safe_add(wtp, cp_diff) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // r2 = tmp + kin
++            let r2 = match safe_add(tmp, kin) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // conditions
++            if b0 > r1 && bx > r2 && x < X_LIMIT_I64 {
++                "OK ACCEPTED".to_string()
++            } else {
++                "OK REFUSED".to_string()
++            }
++        }
++        "ACHIEVE" => {
++            if parts.len() != 4 {
++                return "ERR SYNTAX".to_string();
++            }
++            let c = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let a = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let n = match parse_i64(parts[3]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if n == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++            if c < 0 || a < 0 || n < 0 {
++                return "ERR RANGE".to_string();
++            }
++            let s = match safe_add(c, a) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if s > n {
++                return "ERR RANGE".to_string();
++            }
++            format!("OK {} {}", s, n)
++        }
++        "WITHIN_MARGIN" => {
++            if parts.len() != 7 {
++                return "ERR SYNTAX".to_string();
++            }
++            let c1 = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let a1 = match parse_i64(parts[2]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let n1 = match parse_i64(parts[3]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let c3 = match parse_i64(parts[4]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let a3 = match parse_i64(parts[5]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let n3 = match parse_i64(parts[6]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if n1 == 0 || n3 == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++            // s1 = c1 + a1, s3 = c3 + a3
++            let s1 = match safe_add(c1, a1) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            let s3 = match safe_add(c3, a3) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // left = |s3 * n1 - s1 * n3|
++            let left_raw = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
++            let left_abs = if left_raw < 0 { -left_raw } else { left_raw };
++            // compare left_abs * 100 <= 5 * n1 * n3
++            let left_scaled = left_abs.checked_mul(100);
++            let right = (5_i128)
++                .checked_mul(n1 as i128)
++                .and_then(|v| v.checked_mul(n3 as i128));
++            match (left_scaled, right) {
++                (Some(ls), Some(rt)) => {
++                    if ls <= rt {
++                        "OK WITHIN".to_string()
++                    } else {
++                        "OK OUTSIDE".to_string()
++                    }
++                }
++                _ => "ERR OVERFLOW".to_string(),
++            }
++        }
++        "SCORE_FALSE_ABORT" => {
++            if parts.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let n = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if n < 0 {
++                return "ERR RANGE".to_string();
++            }
++            let prod = (n as i128) * (-450_000_i128);
++            if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
++                return "ERR OVERFLOW".to_string();
++            }
++            format!("OK {}", prod as i64)
++        }
++        "TURN_CHECK" => {
++            if parts.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let k = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            if k < 0 || k > 480 {
++                return "ERR TURN_BOUND".to_string();
++            }
++            let raw = (k as i128) * (HALF_I64 as i128);
++            if raw < i64::MIN as i128 || raw > i64::MAX as i128 {
++                return "ERR OVERFLOW".to_string();
++            }
++            format!("OK {}", raw as i64)
++        }
++        "SEED_REGIME" => {
++            if parts.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let s = match parse_i64(parts[1]) {
++                Ok(v) => v,
++                Err(e) => return format_error(e),
++            };
++            // A development 0–127
++            if (0..=127).contains(&s) {
++                return "OK A_DEV".to_string();
++            }
++            // A scoring 50,000,000–50,001,023
++            if (50_000_000..=50_001_023).contains(&s) {
++                return "OK A_SCORE".to_string();
++            }
++            // B development 1,000–1,127
++            if (1_000..=1_127).contains(&s) {
++                return "OK B_DEV".to_string();
++            }
++            // B scoring 52,000,000–52,000,255
++            if (52_000_000..=52_000_255).contains(&s) {
++                return "OK B_SCORE".to_string();
++            }
++            // C development 2,000–2,127
++            if (2_000..=2_127).contains(&s) {
++                return "OK C_DEV".to_string();
++            }
++            // C scoring 53,000,000–53,000,255
++            if (53_000_000..=53_000_255).contains(&s) {
++                return "OK C_SCORE".to_string();
++            }
++            "OK UNLISTED".to_string()
++        }
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++fn format_error(e: ProcError) -> String {
++    match e {
++        ProcError::Syntax => "ERR SYNTAX".to_string(),
++        ProcError::UnknownCmd => "ERR UNKNOWN_CMD".to_string(),
++        ProcError::Overflow => "ERR OVERFLOW".to_string(),
++        ProcError::DivZero => "ERR DIV_ZERO".to_string(),
++        ProcError::TurnBound => "ERR TURN_BOUND".to_string(),
++        ProcError::Range => "ERR RANGE".to_string(),
++    }
++}
++
++fn main() {
++    let stdin = io::stdin();
++    let lock = stdin.lock();
++    for line_res in lock.lines() {
++        match line_res {
++            Ok(line) => {
++                let output = process_line(line.trim_end());
++                println!("{}", output);
++            }
++            Err(_) => {
++                // On read error, just stop processing.
++                break;
++            }
++        }
++    }
++}

@@ -1,0 +1,352 @@
+<<<FILE Cargo.toml>>>
+[package]
+name = "banei-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+<<<END>>>
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4_294_967_296; // 2^32
+const HALF: i64 = 2_147_483_648; // 2^31
+const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE;
+const X_LIMIT: i64 = 125 * ONE;
+const SHIFT: i128 = 1i128 << 32;
+
+#[derive(Debug)]
+enum CmdError {
+    Overflow,
+    DivZero,
+    Range,
+    TurnBound,
+    Syntax,
+    UnknownCmd,
+}
+
+fn safe_add(a: i64, b: i64) -> Result<i64, CmdError> {
+    let sum = a as i128 + b as i128;
+    if sum < i64::MIN as i128 || sum > i64::MAX as i128 {
+        Err(CmdError::Overflow)
+    } else {
+        Ok(sum as i64)
+    }
+}
+
+fn safe_sub(a: i64, b: i64) -> Result<i64, CmdError> {
+    let diff = a as i128 - b as i128;
+    if diff < i64::MIN as i128 || diff > i64::MAX as i128 {
+        Err(CmdError::Overflow)
+    } else {
+        Ok(diff as i64)
+    }
+}
+
+fn safe_mul(a: i64, b: i64) -> Result<i64, CmdError> {
+    let prod = a as i128 * b as i128;
+    if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
+        Err(CmdError::Overflow)
+    } else {
+        Ok(prod as i64)
+    }
+}
+
+fn qmul(a: i64, b: i64) -> Result<i64, CmdError> {
+    let prod = a as i128 * b as i128;
+    let res = prod / SHIFT; // truncates toward zero
+    if res < i64::MIN as i128 || res > i64::MAX as i128 {
+        Err(CmdError::Overflow)
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, CmdError> {
+    if b == 0 {
+        return Err(CmdError::DivZero);
+    }
+    let prod = a as i128 * SHIFT;
+    let res = prod / b as i128;
+    if res < i64::MIN as i128 || res > i64::MAX as i128 {
+        Err(CmdError::Overflow)
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn parse_i64(s: &str) -> Result<i64, CmdError> {
+    match s.parse::<i64>() {
+        Ok(v) => Ok(v),
+        Err(_) => Err(CmdError::Syntax),
+    }
+}
+
+fn handle_qmul(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 2 {
+        return Err(CmdError::Syntax);
+    }
+    let a = parse_i64(args[0])?;
+    let b = parse_i64(args[1])?;
+    let r = qmul(a, b)?;
+    Ok(format!("OK {}", r))
+}
+
+fn handle_qdiv(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 2 {
+        return Err(CmdError::Syntax);
+    }
+    let a = parse_i64(args[0])?;
+    let b = parse_i64(args[1])?;
+    let r = qdiv(a, b)?;
+    Ok(format!("OK {}", r))
+}
+
+fn handle_launch_reject(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 5 {
+        return Err(CmdError::Syntax);
+    }
+    let f0 = parse_i64(args[0])?;
+    let u = parse_i64(args[1])?;
+    let mg = parse_i64(args[2])?;
+    let cos0 = parse_i64(args[3])?;
+    let mus0 = parse_i64(args[4])?;
+
+    // u/100 as Q value
+    let u_raw = safe_mul(u, ONE)?;
+    let denom = safe_mul(100, ONE)?;
+    let u_q = qdiv(u_raw, denom)?;
+
+    // lhs = Qmul(Qmul(f0, u_q), K135)
+    let t1 = qmul(f0, u_q)?;
+    let lhs = qmul(t1, K135)?;
+
+    // rhs = Qmul(Qmul(mg, cos0), mus0)
+    let t2 = qmul(mg, cos0)?;
+    let rhs = qmul(t2, mus0)?;
+
+    if lhs <= rhs {
+        Ok("OK REJECT".to_string())
+    } else {
+        Ok("OK NO_PROOF".to_string())
+    }
+}
+
+fn handle_retreat_proof(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 10 {
+        return Err(CmdError::Syntax);
+    }
+    let b0 = parse_i64(args[0])?;
+    let w0p = parse_i64(args[1])?;
+    let cp = parse_i64(args[2])?;
+    let bx = parse_i64(args[3])?;
+    let wtp = parse_i64(args[4])?;
+    let t_raw = parse_i64(args[5])?;
+    let m = parse_i64(args[6])?;
+    let v = parse_i64(args[7])?;
+    let x = parse_i64(args[8])?;
+
+    // r1 = w0p + Qmul(cp, T)
+    let q1 = qmul(cp, T)?;
+    let r1 = safe_add(w0p, q1)?;
+
+    // v2 = Qmul(v, v)
+    let v2 = qmul(v, v)?;
+    // mv2 = Qmul(m, v2)
+    let mv2 = qmul(m, v2)?;
+    // kin = Qmul(mv2, HALF)
+    let kin = qmul(mv2, HALF)?;
+
+    // T - t_raw
+    let t_minus = safe_sub(T, t_raw)?;
+    // term2 = Qmul(cp, T - t)
+    let term2 = qmul(cp, t_minus)?;
+    // wtp + term2
+    let tmp = safe_add(wtp, term2)?;
+    // r2 = (wtp + term2) + kin
+    let r2 = safe_add(tmp, kin)?;
+
+    if b0 > r1 && bx > r2 && x < X_LIMIT {
+        Ok("OK ACCEPTED".to_string())
+    } else {
+        Ok("OK REFUSED".to_string())
+    }
+}
+
+fn handle_achieve(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 3 {
+        return Err(CmdError::Syntax);
+    }
+    let c = parse_i64(args[0])?;
+    let a = parse_i64(args[1])?;
+    let n = parse_i64(args[2])?;
+
+    if n == 0 {
+        return Err(CmdError::DivZero);
+    }
+    if c < 0 || a < 0 || n < 0 {
+        return Err(CmdError::Range);
+    }
+    let s = safe_add(c, a)?;
+    if s > n {
+        return Err(CmdError::Range);
+    }
+    Ok(format!("OK {} {}", s, n))
+}
+
+fn handle_within_margin(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 6 {
+        return Err(CmdError::Syntax);
+    }
+    let c1 = parse_i64(args[0])?;
+    let a1 = parse_i64(args[1])?;
+    let n1 = parse_i64(args[2])?;
+    let c3 = parse_i64(args[3])?;
+    let a3 = parse_i64(args[4])?;
+    let n3 = parse_i64(args[5])?;
+
+    if n1 == 0 || n3 == 0 {
+        return Err(CmdError::DivZero);
+    }
+
+    let s1 = safe_add(c1, a1)?;
+    let s3 = safe_add(c3, a3)?;
+
+    // |s3/n3 - s1/n1| <= 5/100
+    // => |s3*n1 - s1*n3| * 100 <= 5 * n1 * n3
+    let lhs = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
+    let lhs_abs = if lhs < 0 { -lhs } else { lhs };
+    let left_side = lhs_abs * 100;
+    let right_side = 5i128 * (n1 as i128) * (n3 as i128);
+
+    if left_side <= right_side {
+        Ok("OK WITHIN".to_string())
+    } else {
+        Ok("OK OUTSIDE".to_string())
+    }
+}
+
+fn handle_score_false_abort(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 1 {
+        return Err(CmdError::Syntax);
+    }
+    let n = parse_i64(args[0])?;
+    if n < 0 {
+        return Err(CmdError::Range);
+    }
+    let prod = -(450_000i128) * (n as i128);
+    if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
+        return Err(CmdError::Overflow);
+    }
+    Ok(format!("OK {}", prod as i64))
+}
+
+fn handle_turn_check(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 1 {
+        return Err(CmdError::Syntax);
+    }
+    let k = parse_i64(args[0])?;
+    if k < 0 || k > 480 {
+        return Err(CmdError::TurnBound);
+    }
+    let raw = safe_mul(k, HALF)?;
+    Ok(format!("OK {}", raw))
+}
+
+fn handle_seed_regime(args: &[&str]) -> Result<String, CmdError> {
+    if args.len() != 1 {
+        return Err(CmdError::Syntax);
+    }
+    let s = parse_i64(args[0])?;
+    // Development ranges
+    if (0..=127).contains(&s) {
+        return Ok("OK A_DEV".to_string());
+    }
+    if (1_000..=1_127).contains(&s) {
+        return Ok("OK B_DEV".to_string());
+    }
+    if (2_000..=2_127).contains(&s) {
+        return Ok("OK C_DEV".to_string());
+    }
+    // Scoring ranges
+    if (50_000_000..=50_001_023).contains(&s) {
+        return Ok("OK A_SCORE".to_string());
+    }
+    if (52_000_000..=52_000_255).contains(&s) {
+        return Ok("OK B_SCORE".to_string());
+    }
+    if (53_000_000..=53_000_255).contains(&s) {
+        return Ok("OK C_SCORE".to_string());
+    }
+    Ok("OK UNLISTED".to_string())
+}
+
+fn process_line(line: &str) -> String {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return "ERR SYNTAX".to_string();
+    }
+    let mut parts = trimmed.split_whitespace();
+    let cmd = match parts.next() {
+        Some(c) => c,
+        None => return "ERR SYNTAX".to_string(),
+    };
+    let args: Vec<&str> = parts.collect();
+
+    let result = match cmd {
+        "QMUL" => handle_qmul(&args),
+        "QDIV" => handle_qdiv(&args),
+        "LAUNCH_REJECT" => handle_launch_reject(&args),
+        "RETREAT_PROOF" => handle_retreat_proof(&args),
+        "ACHIEVE" => handle_achieve(&args),
+        "WITHIN_MARGIN" => handle_within_margin(&args),
+        "SCORE_FALSE_ABORT" => handle_score_false_abort(&args),
+        "TURN_CHECK" => handle_turn_check(&args),
+        "SEED_REGIME" => handle_seed_regime(&args),
+        _ => Err(CmdError::UnknownCmd),
+    };
+
+    match result {
+        Ok(out) => out,
+        Err(CmdError::Overflow) => "ERR OVERFLOW".to_string(),
+        Err(CmdError::DivZero) => "ERR DIV_ZERO".to_string(),
+        Err(CmdError::Range) => "ERR RANGE".to_string(),
+        Err(CmdError::TurnBound) => "ERR TURN_BOUND".to_string(),
+        Err(CmdError::Syntax) => "ERR SYNTAX".to_string(),
+        Err(CmdError::UnknownCmd) => "ERR UNKNOWN_CMD".to_string(),
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let mut reader = io::BufReader::new(stdin.lock());
+    let mut line = String::new();
+
+    loop {
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) => break, // EOF
+            Ok(_) => {
+                // Remove trailing newline / carriage return
+                if line.ends_with('\n') {
+                    line.pop();
+                    if line.ends_with('\r') {
+                        line.pop();
+                    }
+                }
+                let output = process_line(&line);
+                println!("{}", output);
+            }
+            Err(_) => break,
+        }
+    }
+}
+<<<END>>>

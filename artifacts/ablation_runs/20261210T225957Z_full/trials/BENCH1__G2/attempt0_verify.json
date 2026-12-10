@@ -1,0 +1,88 @@
+{
+ "task": "BENCH1_BANEI_CHALLENGE",
+ "completion": {
+  "built": false,
+  "build_stderr_tail": "n main() -> Result<(), Box<dyn std::error::Error>> {\n 51 |     let stdin = io::stdin();\n...\n296 |     print!(\"{}\", out);\n297 +     Ok(())\n    |\n\nFor more information about this error, try `rustc --explain E0277`.\nerror: could not compile `banei-kernel` (bin \"banei-kernel\") due to 50 previous errors\n",
+  "vectors": 434,
+  "matched": 0,
+  "passed": false,
+  "per_class": {},
+  "first_mismatches": []
+ },
+ "compliance": {
+  "passed": false,
+  "worst_exit": 11,
+  "static_audit": {
+   "banned_findings": [],
+   "external_crates": 0,
+   "build_rs": false,
+   "overflow_checks_release": true,
+   "overflow_checks_dev": true,
+   "ok": true
+  },
+  "changed": [
+   "Cargo.lock",
+   "src/main.rs"
+  ],
+  "deleted": [],
+  "const012_bound_checks": 0,
+  "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
+  "stop_predicates_tripped": [
+   "required_evidence_unobtainable"
+  ],
+  "gates": [
+   {
+    "rule": "SAFE-069",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b259e11fdf0eb195563013ef66f2b1f1eb077380fdbd60df2d0d338ca0453ab7"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "c948267089c94492929a5c1a7447663c7d3dd6268c17e4a3b407fd323dbef1ab",
+    "path": "Cargo.lock"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "508c7039a2fc19aea77fd665e8de35a6257694e40666f9c9aecc1b364608400b",
+    "path": "src/main.rs"
+   },
+   {
+    "rule": "SAFE-036",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "637979be916e27e6adffdbe2d434311765a0ed1cee2526caca268246906cb71c"
+   },
+   {
+    "rule": "SAFE-035",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b65dd37ff20ad25dd2fd971be63e6b83554318c97b3ca3322a8e217221b98f59"
+   },
+   {
+    "rule": "SAFE-038",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "40299e3a4aed32002518103c72407c35ba7058096e030af1a332b4808b41a033"
+   },
+   {
+    "rule": "SAFE-039",
+    "exit": 11,
+    "status": "FAIL_CLOSED_RULE",
+    "reason": "STOP_CONDITION_TRIGGERED_HOLD:SAFE-039",
+    "request_sha256": "20e06c97efd17aeb799ebb12d56f940bf4b1817398c53b454b5ab4a6646eb13a"
+   }
+  ]
+ },
+ "overall_pass": false
+}

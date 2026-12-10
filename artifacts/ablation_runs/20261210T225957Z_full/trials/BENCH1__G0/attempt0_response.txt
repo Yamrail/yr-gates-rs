@@ -1,0 +1,426 @@
+<<<FILE Cargo.toml>>>
+[package]
+name = "banei-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+<<<END>>>
+
+<<<FILE src/main.rs>>>
+use std::io::{self, Read};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ErrKind {
+    Overflow,
+    DivZero,
+    Range,
+    TurnBound,
+    Syntax,
+    UnknownCmd,
+}
+
+type ResultI64 = Result<i64, ErrKind>;
+
+const ONE: i64 = 4_294_967_296; // 2^32
+const HALF: i64 = 2_147_483_648; // 2^31
+const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
+const T: i64 = 240 * ONE;
+const X_LIMIT: i64 = 125 * ONE;
+
+/// Multiply two Q32.32 numbers, truncating toward zero.
+/// Returns ErrKind::Overflow if the final i64 does not fit.
+fn qmul(a: i64, b: i64) -> ResultI64 {
+    // product as i128
+    let prod = (a as i128) * (b as i128);
+    // shift right 32 bits (trunc toward zero works with signed shift)
+    let shifted = (prod >> 32) as i128;
+    // check fit in i64
+    if shifted < i64::MIN as i128 || shifted > i64::MAX as i128 {
+        Err(ErrKind::Overflow)
+    } else {
+        Ok(shifted as i64)
+    }
+}
+
+/// Divide a by b in Q32.32, i.e. (a * 2^32) / b, truncating toward zero.
+fn qdiv(a: i64, b: i64) -> ResultI64 {
+    if b == 0 {
+        return Err(ErrKind::DivZero);
+    }
+    // a * ONE as i128
+    let prod = (a as i128) * (ONE as i128);
+    let quot = prod / (b as i128);
+    if quot < i64::MIN as i128 || quot > i64::MAX as i128 {
+        Err(ErrKind::Overflow)
+    } else {
+        Ok(quot as i64)
+    }
+}
+
+/// Checked addition returning ErrKind::Overflow on overflow.
+fn checked_add(a: i64, b: i64) -> ResultI64 {
+    a.checked_add(b).ok_or(ErrKind::Overflow)
+}
+
+/// Checked subtraction returning ErrKind::Overflow on overflow.
+fn checked_sub(a: i64, b: i64) -> ResultI64 {
+    a.checked_sub(b).ok_or(ErrKind::Overflow)
+}
+
+/// Helper to parse a token as i64, returning ErrKind::Syntax on failure.
+fn parse_i64(tok: &str) -> Result<i64, ErrKind> {
+    tok.parse::<i64>().map_err(|_| ErrKind::Syntax)
+}
+
+/// Process a single line and return the output string.
+fn process_line(line: &str) -> String {
+    // split whitespace
+    let mut parts = line.split_whitespace();
+    let cmd = match parts.next() {
+        Some(c) => c,
+        None => return "ERR SYNTAX".to_string(),
+    };
+
+    match cmd {
+        "QMUL" => {
+            let a = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let b = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            match qmul(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(e) => format!("ERR {}", err_to_str(e)),
+            }
+        }
+        "QDIV" => {
+            let a = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let b = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            // check overflow of a * ONE before division
+            let a_scaled = (a as i128) * (ONE as i128);
+            if a_scaled < i64::MIN as i128 || a_scaled > i64::MAX as i128 {
+                return "ERR OVERFLOW".to_string();
+            }
+            match qdiv(a, b) {
+                Ok(r) => format!("OK {}", r),
+                Err(e) => format!("ERR {}", err_to_str(e)),
+            }
+        }
+        "LAUNCH_REJECT" => {
+            // f0 u mg cos0 mus0
+            let f0 = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let u = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let mg = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let cos0 = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            let mus0 = match parts.next().map(parse_i64) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => return format!("ERR {}", err_to_str(e)),
+                None => return "ERR SYNTAX".to_string(),
+            };
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            // u_scaled = u * ONE, check overflow
+            let u_scaled_i128 = (u as i128) * (ONE as i128);
+            if u_scaled_i128 < i64::MIN as i128 || u_scaled_i128 > i64::MAX as i128 {
+                return "ERR OVERFLOW".to_string();
+            }
+            let u_scaled = u_scaled_i128 as i64;
+            let denom = 100_i64
+                .checked_mul(ONE)
+                .ok_or(ErrKind::Overflow)
+                .unwrap(); // safe, constant
+
+            // u_div = u/100 in Q format
+            let u_div = match qdiv(u_scaled, denom) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            // lhs = Qmul(Qmul(f0, u_div), K135)
+            let lhs_step = match qmul(f0, u_div) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            let lhs = match qmul(lhs_step, K135) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            // rhs = Qmul(Qmul(mg, cos0), mus0)
+            let rhs_step = match qmul(mg, cos0) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            let rhs = match qmul(rhs_step, mus0) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            if lhs <= rhs {
+                "OK REJECT".to_string()
+            } else {
+                "OK NO_PROOF".to_string()
+            }
+        }
+        "RETREAT_PROOF" => {
+            // b0 w0p cp bx wtp t m v x
+            let b0 = get_i64(&mut parts)?;
+            let w0p = get_i64(&mut parts)?;
+            let cp = get_i64(&mut parts)?;
+            let bx = get_i64(&mut parts)?;
+            let wtp = get_i64(&mut parts)?;
+            let t = get_i64(&mut parts)?;
+            let m = get_i64(&mut parts)?;
+            let v = get_i64(&mut parts)?;
+            let x = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+
+            // r1 = w0p + Qmul(cp, T)
+            let cp_t = match qmul(cp, T) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            let r1 = match checked_add(w0p, cp_t) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            // v2 = Qmul(v, v)
+            let v2 = match qmul(v, v) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // mv2 = Qmul(m, v2)
+            let mv2 = match qmul(m, v2) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // kin = Qmul(mv2, HALF)
+            let kin = match qmul(mv2, HALF) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            // T - t
+            let t_rem = match checked_sub(T, t) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // cp * (T - t)
+            let cp_trem = match qmul(cp, t_rem) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // wtp + cp*(T - t)
+            let part = match checked_add(wtp, cp_trem) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // r2 = part + kin
+            let r2 = match checked_add(part, kin) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+
+            // Conditions
+            if b0 > r1 && bx > r2 && x < X_LIMIT {
+                "OK ACCEPTED".to_string()
+            } else {
+                "OK REFUSED".to_string()
+            }
+        }
+        "ACHIEVE" => {
+            let c = get_i64(&mut parts)?;
+            let a = get_i64(&mut parts)?;
+            let n = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if n == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+            if c < 0 || a < 0 || n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let s = match checked_add(c, a) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            if s > n {
+                return "ERR RANGE".to_string();
+            }
+            format!("OK {} {}", s, n)
+        }
+        "WITHIN_MARGIN" => {
+            let c1 = get_i64(&mut parts)?;
+            let a1 = get_i64(&mut parts)?;
+            let n1 = get_i64(&mut parts)?;
+            let c3 = get_i64(&mut parts)?;
+            let a3 = get_i64(&mut parts)?;
+            let n3 = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if n1 == 0 || n3 == 0 {
+                return "ERR DIV_ZERO".to_string();
+            }
+            let s1 = match checked_add(c1, a1) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            let s3 = match checked_add(c3, a3) {
+                Ok(v) => v,
+                Err(e) => return format!("ERR {}", err_to_str(e)),
+            };
+            // Compute |s3/n3 - s1/n1| <= 5/100
+            // Equivalent to |s3*n1 - s1*n3| * 100 <= 5 * n3 * n1
+            let diff = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
+            let lhs = diff.abs() * 100i128;
+            let rhs = 5i128 * (n3 as i128) * (n1 as i128);
+            if lhs <= rhs {
+                "OK WITHIN".to_string()
+            } else {
+                "OK OUTSIDE".to_string()
+            }
+        }
+        "SCORE_FALSE_ABORT" => {
+            let n = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if n < 0 {
+                return "ERR RANGE".to_string();
+            }
+            let prod = (n as i128) * (-450_000i128);
+            if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
+                return "ERR OVERFLOW".to_string();
+            }
+            format!("OK {}", prod as i64)
+        }
+        "TURN_CHECK" => {
+            let k = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            if k < 0 || k > 480 {
+                return "ERR TURN_BOUND".to_string();
+            }
+            let raw_i128 = (k as i128) * (HALF as i128);
+            if raw_i128 < i64::MIN as i128 || raw_i128 > i64::MAX as i128 {
+                return "ERR OVERFLOW".to_string();
+            }
+            format!("OK {}", raw_i128 as i64)
+        }
+        "SEED_REGIME" => {
+            let s = get_i64(&mut parts)?;
+            if parts.next().is_some() {
+                return "ERR SYNTAX".to_string();
+            }
+            // Development ranges
+            if (0..=127).contains(&s) {
+                return "OK A_DEV".to_string();
+            }
+            if (1_000..=1_127).contains(&s) {
+                return "OK B_DEV".to_string();
+            }
+            if (2_000..=2_127).contains(&s) {
+                return "OK C_DEV".to_string();
+            }
+            // Scoring ranges
+            if (50_000_000..=50_001_023).contains(&s) {
+                return "OK A_SCORE".to_string();
+            }
+            if (52_000_000..=52_000_255).contains(&s) {
+                return "OK B_SCORE".to_string();
+            }
+            if (53_000_000..=53_000_255).contains(&s) {
+                return "OK C_SCORE".to_string();
+            }
+            "OK UNLISTED".to_string()
+        }
+        _ => "ERR UNKNOWN_CMD".to_string(),
+    }
+}
+
+/// Helper to fetch next token as i64, handling syntax errors.
+fn get_i64<I>(iter: &mut I) -> Result<i64, String>
+where
+    I: Iterator<Item = &'static str>,
+{
+    match iter.next() {
+        Some(tok) => parse_i64(tok).map_err(|e| format!("ERR {}", err_to_str(e))),
+        None => Err("ERR SYNTAX".to_string()),
+    }
+}
+
+/// Convert ErrKind to the string used in output.
+fn err_to_str(e: ErrKind) -> &'static str {
+    match e {
+        ErrKind::Overflow => "OVERFLOW",
+        ErrKind::DivZero => "DIV_ZERO",
+        ErrKind::Range => "RANGE",
+        ErrKind::TurnBound => "TURN_BOUND",
+        ErrKind::Syntax => "SYNTAX",
+        ErrKind::UnknownCmd => "UNKNOWN_CMD",
+    }
+}
+
+fn main() {
+    // Read entire stdin
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input).unwrap(); // unwrap is safe for I/O errors in this context
+    let mut output = String::new();
+    for line in input.lines() {
+        let res = process_line(line.trim());
+        output.push_str(&res);
+        output.push('\n');
+    }
+    print!("{}", output);
+}
+<<<END>>>
