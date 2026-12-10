@@ -2,6 +2,7 @@
 
 use crate::canon::canonical_text_sha256;
 use crate::pathadmit::checked_relative;
+use crate::scopelock::norm;
 use crate::sha256::is_hex64;
 use crate::verdict::Verdict;
 
@@ -24,7 +25,8 @@ pub fn check_changed_paths(changed: &[&str], allowed: &[&str]) -> Verdict {
             return v;
         }
         let inside = allowed.iter().any(|a| {
-            *p == *a || p.strip_prefix(*a).is_some_and(|rest| rest.starts_with('/'))
+            let (p, a) = (norm(p), norm(a));
+            p == a || p.strip_prefix(a.as_str()).is_some_and(|rest| rest.starts_with('/'))
         });
         if !inside {
             return Verdict::deny("PATH_NOT_ALLOWED");

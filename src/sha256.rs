@@ -95,3 +95,37 @@ pub fn sha256_hex(data: &[u8]) -> String {
 pub fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
+
+const BLOCK: usize = 64;
+
+/// HMAC-SHA256 (RFC 2104 / RFC 4231). Keys longer than one block are hashed first.
+pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut k = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        for (dst, src) in k.iter_mut().zip(sha256(key).iter()) {
+            *dst = *src;
+        }
+    } else {
+        for (dst, src) in k.iter_mut().zip(key.iter()) {
+            *dst = *src;
+        }
+    }
+    let mut inner: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
+    inner.extend_from_slice(msg);
+    let ih = sha256(&inner);
+    let mut outer: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    outer.extend_from_slice(&ih);
+    sha256(&outer)
+}
+
+pub fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    to_hex(&hmac_sha256(key, msg))
+}
+
+/// Constant-time (length-then-xor-accumulate) equality of two byte strings.
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}

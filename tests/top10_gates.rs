@@ -171,7 +171,7 @@ fn scope_subset_passes() -> T {
     let (v, viol) = scope_check(&m, &scope());
     assert!(v.is_pass());
     assert!(viol.is_empty());
-    assert!(scope_check(&BTreeSet::new(), &scope()).0.is_pass());
+    assert_eq!(scope_check(&BTreeSet::new(), &scope()).0.code, "EMPTY_MUTATED_SET"); // PATCH-4: no vacuous truth
     Ok(())
 }
 

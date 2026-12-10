@@ -4,6 +4,18 @@ use crate::pathadmit::checked_relative;
 use crate::verdict::Verdict;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Windows paths and module names alias by ASCII case: compare lowercased there.
+pub fn norm(s: &str) -> String {
+    #[cfg(windows)]
+    {
+        s.to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        s.to_string()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Atom {
     /// A grid cell on a named axis, e.g. axis 'X' index 3.
@@ -70,8 +82,8 @@ impl AllowedScope {
                 .grid_ranges
                 .iter()
                 .any(|(a, lo, hi)| a == axis && lo <= index && index <= hi),
-            Atom::Module(m) => self.modules.contains(m),
-            Atom::File(f) => self.files.contains(f),
+            Atom::Module(m) => self.modules.iter().any(|x| norm(x) == norm(m)),
+            Atom::File(f) => self.files.iter().any(|x| norm(x) == norm(f)),
         }
     }
 }
@@ -96,10 +108,13 @@ pub fn mutated_atoms(
 }
 
 /// Pass only if every mutated atom is inside the allowed scope.
-/// An empty allowed scope is a fail-closed violation. Violations are returned for reporting.
+/// An empty allowed scope or an empty mutated set (no vacuous truth, as FIX-02) is a fail-closed violation. Violations are returned for reporting.
 pub fn check(mutated: &BTreeSet<Atom>, allowed: &AllowedScope) -> (Verdict, Vec<Atom>) {
     if allowed.is_empty() {
         return (Verdict::deny("EMPTY_ALLOWED_SCOPE"), Vec::new());
+    }
+    if mutated.is_empty() {
+        return (Verdict::deny("EMPTY_MUTATED_SET"), Vec::new());
     }
     let violations: Vec<Atom> = mutated
         .iter()

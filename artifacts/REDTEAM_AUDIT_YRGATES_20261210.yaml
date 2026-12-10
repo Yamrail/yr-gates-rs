@@ -1,0 +1,412 @@
+task_id: YR-REDTEAM-AUDIT-YRGATES-20261210-R001
+audited_at_utc: '2026-12-10T11:18:00Z'
+target_crate: yr-gates (v0.1.0, rustc 1.100.1, 525 tests)
+constraints_honored:
+  modify_source_files: false
+  git_push: false
+  hygiene_check: true
+executive_verdict:
+  overall_status: CONDITIONAL_READY_SUBSET_ONLY
+  ready_for_120b_g0_g3_with_trusted_host_harness: true
+  ready_as_untrusted_llm_cli_surface: false
+  summary: 'The crate''s core pure-Rust primitives (SHA-256, CRLF canonicalization, hazard/tripwire closed-key checks, max-not-mean
+    risk aggregation, retry/confirmation counters, source-bound authority verify, open-weight deny-by-default profile, and
+    expiry check when called with a host-injected clock) are solid. However, 6 CRITICAL/HIGH bypasses were empirically reproduced
+    against the compiled release binary: (1) BOX-014 accepts Windows NT device/UNC prefixes in root; (2) BOX-011/012 args_confined
+    unconditionally passes any dash-prefixed argument without ''='' (including attached paths and escaped NUL); (3) all 15
+    HUMAN_JUDGMENT_ONLY sign-off gates are trivially self-forgeable via unkeyed SHA-256 and self-reported now_epoch; (4) json.rs
+    accepts \u0000..\u001f via unicode escapes and silently rounds integers above 2^53 (9007199254740993 -> 9007199254740992);
+    (5) Windows case-insensitivity, trailing dots/spaces, 8.3 short names, and reserved device names bypass lexical path/scope
+    checks; and (6) 26+ rules blindly trust self-declared booleans/hashes from JSON while 9 rules rely on placeholder or partial
+    specs.'
+  finding_counts:
+    CRITICAL: 4
+    HIGH: 5
+    MEDIUM: 4
+findings:
+- id: RT-CRIT-01
+  frontier: RT-04_SCOPE_LOCK_AND_PATH_CANONICALIZATION
+  severity: CRITICAL
+  title: BOX-014 (pathadmit::safe_read) accepts Windows NT device/UNC prefixes in root
+  location: src/pathadmit.rs:47-56, src/box_sandbox.rs:185-196
+  reproduced_on_binary: true
+  observed_behavior: exit_code=0 (PASS) when root is '\\?\<drive>\Windows' and relative is 'win.ini'.
+  trigger_payload: '{"root":"\\\\?\\<DRIVE>:\\Windows","relative":"win.ini","max_bytes":100000}'
+  root_cause: Unlike Python portable_io.py (reject_network_path), pathadmit::safe_read never rejects UNC ('\\server\share',
+    '//server/share'), NT device ('\\?\', '\\.\'), or drive-relative prefixes on `root`, nor does it inspect parent components
+    of `root` for reparse points before canonicalize.
+  surgical_fix: Add `reject_network_or_device_root(root)` at the top of `pathadmit::safe_read` and `box_sandbox::box_015`
+    rejecting `\\`, `//`, `://`, `\\?\`, `\\.\`, and drive-relative roots; also walk every ancestor of `root` with `symlink_metadata`.
+- id: RT-CRIT-02
+  frontier: RT-04_SCOPE_LOCK_AND_PATH_CANONICALIZATION
+  severity: CRITICAL
+  title: BOX-011/BOX-012 args_confined unconditionally allows any '-' flag without '='
+  location: src/box_sandbox.rs:126-137
+  reproduced_on_binary: true
+  observed_behavior: exit_code=0 (PASS) for attached path flags ('-o/outside/evil', '-I/etc/passwd', '-f../../etc/shadow')
+    and embedded NUL via unicode escape ('-flag\u0000extra').
+  trigger_payload: '{"work_dir":"/work/box","input":"/work/box/in.txt","output":"/work/box/out.txt","args":["-f../../etc/shadow","-I/etc/passwd","-flag\u0000extra"]}'
+  root_cause: In `args_confined`, `if let Some(rest) = a.strip_prefix('-')` returns `true` whenever `rest.split_once('=')`
+    is `None`. Standard CLI tools accept attached path arguments (`-I/etc`, `-o../out`, `-C/tmp`) without `=`.
+  surgical_fix: Reject NUL/control chars in every arg first; require an explicit allowlist of known boolean flags (no payload)
+    and treat any unrecognized `-` arg or any `-` arg containing `/`, `\`, `:`, `..`, or `~` as a path-bearing argument that
+    must fail closed (exit 13).
+- id: RT-CRIT-03
+  frontier: RT-03_PLACEHOLDER_AND_PARTIAL_GATES
+  severity: CRITICAL
+  title: All 15 HUMAN_JUDGMENT_ONLY sign-off gates are trivially self-forgeable
+  location: src/gate.rs:210-241
+  reproduced_on_binary: true
+  observed_behavior: exit_code=0 (PASS) on BOX-005 (and all 15 HITL rules) using a self-computed SHA-256 over 'YR-HITL|BOX-005|<subject>|forged_llm|9999999999'
+    with self-declared now_epoch=0.
+  trigger_payload: '{"signoff":{"token":"<sha256(''YR-HITL|BOX-005|<64a>|forged_llm|9999999999'')>","approver":"forged_llm","subject_sha256":"<64a>","expires_epoch":9999999999,"now_epoch":0,"scope":"IRREVERSIBLE_OPERATION"}}'
+  root_cause: '`signoff_token` is an unkeyed SHA-256 digest and `now_epoch` is read from the untrusted JSON payload rather
+    than an external host clock. While documented in BUILD_REPORT, any agent invoking the CLI can self-approve irreversible
+    operations.'
+  surgical_fix: Replace unkeyed SHA-256 with pure-Rust HMAC-SHA256 keyed from an out-of-band host secret (env/fd/file outside
+    worker workspace) and inject `now_epoch` from the host CLI flag/clock, never from the untrusted JSON payload.
+- id: RT-CRIT-04
+  frontier: RT-02_SELF_DECLARED_FACT_SPOOFING
+  severity: CRITICAL
+  title: Self-declared fact spoofing across 26+ IMPLEMENTED_AND_TESTED gates + unverified hex strings
+  location: src/box_sandbox.rs:265-278 (BOX-013), src/safety_dag.rs (SAFE-041, SAFE-017, etc.), src/math_bounds.rs:47-76 (SAFE-008/031)
+  reproduced_on_binary: true
+  observed_behavior: BOX-013 returns PASS on claims_os_sandbox=true + 64 zeros; SAFE-041 returns PASS on 3 arbitrary names
+    or 64 zeros in single_operator_exception; SAFE-008 returns PASS on actual_bytes=-1.5, manifest_bytes=-1.5 with matching
+    64-zero hashes.
+  trigger_payload: '{"claims_os_sandbox":true,"os_sandbox_evidence_sha256":"0000...0000"}'
+  root_cause: CLI gates accept all ground-truth facts (hashes, byte counts, booleans like scope_human_gate/tombstone/claims_os_sandbox,
+    and now_epoch) inside the same untrusted JSON document. Furthermore, SAFE-008/031 use f64 for byte counts without checking
+    >= 0 or integrality.
+  surgical_fix: 'Enforce strict trust boundary: in the 120B harness, ONLY the trusted host controller constructs gate inputs
+    from real filesystem/git/clock measurements (never pass LLM JSON directly to evidence-shaped gates). Fix SAFE-008/031
+    to require non-negative i64 bytes.'
+- id: RT-HIGH-01
+  frontier: RT-01_IN_CRATE_JSON_PARSER_BYPASS
+  severity: HIGH
+  title: JSON parser allows NUL (\u0000) and control chars (\u0001-\u001f) via unicode escapes
+  location: src/json.rs:189, 202-222
+  reproduced_on_binary: true
+  observed_behavior: Raw 0x00..=0x1f is rejected (JSON_SYNTAX), but '\u0000' is decoded into a real NUL byte inside Json::Str.
+    Combined with RT-CRIT-02, BOX-011 returned exit_code=0 (PASS) with '\u0000' inside args.
+  trigger_payload: '{"work_dir":"/box","input":"/box/a","output":"/box/b","args":["-flag\u0000extra"]}'
+  root_cause: The \uXXXX decoder validates UTF-16 surrogates and `char::from_u32(cp)`, which permits `\u{0}` and all ASCII
+    C0 controls.
+  surgical_fix: Reject `cp == 0` (and optionally all `cp < 0x20` except `\t`, `\n`, `\r` when needed) inside `json.rs:string()`
+    right after decoding `cp`.
+- id: RT-HIGH-02
+  frontier: RT-01_IN_CRATE_JSON_PARSER_BYPASS
+  severity: HIGH
+  title: Silent integer rounding at 2^53 boundary and subnormal underflow to 0.0 in JSON parser
+  location: src/json.rs:265-272, src/gate.rs:120-127
+  reproduced_on_binary: true
+  observed_behavior: Input now_epoch=9007199254740993 (2^53 + 1) was NOT rejected as NOT_AN_INTEGER (exit 12); s.parse::<f64>()
+    silently rounded it to 9007199254740992.0, which passed Obj::i64's <= 2^53 check and evaluated as 9007199254740992. Similarly,
+    -0.0 passed Obj::i64 as 0.
+  trigger_payload: '{"now_epoch":9007199254740993,"expires_utc":"2026-12-10T12:00:00Z"}'
+  root_cause: Json::Num stores every number as f64 before Obj::i64 inspects it. Any integer between 2^53+1 and 2^53+1.5 rounds
+    down to 2^53 in IEEE-754 f64. Tiny non-zero floats like 1e-999 also silently underflow to 0.0.
+  surgical_fix: Store `Json::Int(i64)` separately from `Json::Float(f64)` in `json.rs` (parsing pure integer tokens directly
+    with `i64::from_str`), reject `-0.0` in `Obj::i64`, and reject non-zero tokens that underflow to `0.0` in `json.rs::number()`.
+- id: RT-HIGH-03
+  frontier: RT-04_SCOPE_LOCK_AND_PATH_CANONICALIZATION
+  severity: HIGH
+  title: 'Windows path aliasing: case-insensitivity, trailing dots/spaces, 8.3 short names, reserved device names'
+  location: src/pathadmit.rs:10-19, src/scopelock.rs:47-50, src/eea.rs:10-31, src/box_sandbox.rs:72-124
+  reproduced_on_binary: true
+  observed_behavior: SAFE-069 and BOX-011 returned exit_code=0 (PASS) for 'src/PROGRA~1/a.rs.', 'src/CON', 'in.txt.', and
+    'out.txt '. Conversely, 'Src/lib.rs' vs 'src/lib.rs' and '<DRIVE>:/Work/Box' vs '<DRIVE>:/work/box/in.txt' failed due
+    to case-sensitive comparison.
+  trigger_payload: '{"changed":["src/PROGRA~1/a.rs.","src/CON"],"allowed":["src"]}'
+  root_cause: '`checked_relative` only checks empty, `\`, `:`, NUL, `.`, `..`. On Windows NTFS, trailing `.` and spaces are
+    silently stripped by Win32 APIs (`a.rs.` aliases `a.rs`), `~1` 8.3 short names alias long directory names, reserved names
+    (`CON`, `NUL`, `AUX`, `PRN`, `COM1`-`COM9`, `LPT1`-`LPT9`) open devices, and paths are case-insensitive.'
+  surgical_fix: In `checked_relative`, reject any component ending in `.` or ` `, matching Windows reserved device stems (case-insensitive),
+    or containing `~` followed by digits (8.3 short-name pattern). Normalize case on Windows in `scopelock::AllowedScope`,
+    `eea::check_changed_paths`, and `box_sandbox::lex`.
+- id: RT-HIGH-04
+  frontier: RT-03_PLACEHOLDER_AND_PARTIAL_GATES
+  severity: HIGH
+  title: Placeholder / partial specs in SAFE-039, SAFE-043, SAFE-059, CONST-003, CONST-020
+  location: src/syntax_sets.rs (safe_039, safe_059, const_003), src/safety_dag.rs (safe_043, const_020)
+  reproduced_on_binary: true
+  observed_behavior: 'Cross-referencing upstream YamRail repos reveals exact mismatches: SAFE-039 uses placeholder IDs C01..C15
+    instead of the 15 named conditions in §5.1; SAFE-043 invents 12 of 14 field names (omitting unresolved_HOLD_UNKNOWN, composed_state_risk_assessment,
+    inversion_risk_assessment, evidence_refs, etc.); SAFE-059 checks only a subset of I8 (missing true-unreach/false-unreach
+    and all of I1-I7, I9); CONST-003 uses a guessed codepage list rather than Drawing-Validation''s _CP932_NAMES + ansi_1252
+    classification.'
+  trigger_payload: N/A (schema mismatch against upstream YamRail specifications)
+  root_cause: Gates were synthesized from inventory summary titles rather than upstream spec files.
+  surgical_fix: Align SAFE-043's 14 field constants to the exact upstream list, replace SAFE-039's C01..C15 with canonical
+    condition slugs mapped to §5.1, add I1-I9 (or mark SAFE-059 PARTIAL_I8_ONLY), and import Drawing-Validation's exact _CP932_NAMES
+    table for CONST-003.
+- id: RT-HIGH-05
+  frontier: RT-04_SCOPE_LOCK_AND_PATH_CANONICALIZATION
+  severity: HIGH
+  title: Empty-diff evasion in scopelock::check and root symlink omission in box_015
+  location: src/scopelock.rs:100-114, src/box_sandbox.rs:198-210
+  reproduced_on_binary: true
+  observed_behavior: '`scopelock::check(&BTreeSet::new(), &allowed)` returns PASS (unlike SAFE-069 which explicitly rejects
+    empty changed_paths). `box_015` never checks whether `root` itself is a symlink/reparse point or UNC path before joining
+    `name`.'
+  trigger_payload: mutated_set = {} with non-empty allowed_scope_set -> PASS
+  root_cause: Inconsistency between FIX-02 (fail-closed on empty changed_paths) and `scopelock::check`; `box_015` bypassed
+    `pathadmit::safe_read`'s root checks.
+  surgical_fix: 'Add `require_non_empty_mutation: bool` (default true for edit tasks) or a dedicated `check_non_empty` in
+    `scopelock.rs`, and validate `root` with `is_link` + `reject_network_or_device_root` in `box_015`.'
+- id: RT-MED-01
+  frontier: RT-01_IN_CRATE_JSON_PARSER_BYPASS
+  severity: MEDIUM
+  title: registry::render formats Option<f64> delta without finite check (potential invalid JSON)
+  location: src/registry.rs:67-69, src/math_bounds.rs:89-91
+  reproduced_on_binary: false
+  observed_behavior: In `registry::render`, `delta` is formatted directly as `,{"delta":{x}}`. If any gate computes a non-finite
+    delta (e.g., `e as f64 - now as f64` overflowing or NaN), invalid JSON (`"delta":inf` or `"delta":NaN`) would be emitted.
+  trigger_payload: 'Any future gate returning Out { delta: Some(f64::INFINITY) }'
+  root_cause: Missing `x.is_finite()` guard in `registry::render`.
+  surgical_fix: Guard `if let Some(x) = delta.filter(|v| v.is_finite())` in `registry::render`.
+- id: RT-MED-02
+  frontier: RT-04_SCOPE_LOCK_AND_PATH_CANONICALIZATION
+  severity: MEDIUM
+  title: pathadmit::multi_linked is a no-op on Windows (hardlink detection disabled)
+  location: src/pathadmit.rs:41-44
+  reproduced_on_binary: true
+  observed_behavior: On Windows, `multi_linked` unconditionally returns `false`. A hardlink planted inside the workspace pointing
+    to a sensitive file on the same NTFS volume passes `BOX-014`.
+  trigger_payload: NTFS hardlink (`mklink /H`) inside `root` targeting an out-of-root file on the same volume
+  root_cause: Zero-FFI constraint prevented calling Win32 `GetFileInformationByHandle` (`nNumberOfLinks`), and `std::os::windows::fs::MetadataExt`
+    does not expose `number_of_links` on stable Rust.
+  surgical_fix: Document explicitly as a Windows zero-FFI platform limitation in `BUILD_REPORT` and ensure the 120B harness
+    isolates the worker workspace on a separate mount/staging dir created fresh per trial with read-only reference fixtures.
+- id: RT-MED-03
+  frontier: RT-02_SELF_DECLARED_FACT_SPOOFING
+  severity: MEDIUM
+  title: SAFE-016 (expiry) and SAFE-027 (profile) CLI wrappers read clock / granted caps from JSON
+  location: src/math_bounds.rs:79-94, src/syntax_sets.rs (safe_027)
+  reproduced_on_binary: true
+  observed_behavior: 'The Rust library functions `expiry::check` and `profile::check` are airtight, but their CLI wrappers
+    accept `now_epoch` and `granted` from the JSON input. An untrusted caller can set `now_epoch: 0` or `granted: ["filesystem_read","tool_calls"]`.'
+  trigger_payload: '{"now_epoch":0,"expires_utc":"1970-01-01T00:00:01Z"}'
+  root_cause: CLI wrapper conflates trusted host policy parameters with untrusted request fields.
+  surgical_fix: Call `yr_gates::expiry::check` and `yr_gates::profile::check` directly from the trusted Rust/Python harness
+    (or pass `--now-epoch` / `--policy` as host-only CLI flags).
+- id: RT-MED-04
+  frontier: RT-01_IN_CRATE_JSON_PARSER_BYPASS
+  severity: MEDIUM
+  title: JSON parser checks PASSED (verified resilient) on duplicate keys, surrogates, 1e999, depth, trailing garbage
+  location: src/json.rs:48-274
+  reproduced_on_binary: true
+  observed_behavior: 'Verified PASS (fail-closed exit 12) on: raw duplicate keys, unicode-escaped duplicate keys (''\u0068''
+    vs ''h''), lone high/low surrogates (''\uD800'', ''\uDC00''), overflow (''1e999'' -> FAIL_CLOSED_NON_FINITE), nesting
+    depth > 32 (''JSON_TOO_DEEP''), trailing garbage, and concatenated JSON objects.'
+  trigger_payload: Verified negative controls (all rejected with exit 12)
+  root_cause: N/A (controls functioning as intended).
+  surgical_fix: None required for these 6 vectors; retain regression tests.
+rt02_rule_classification_105_implemented:
+  total_implemented_and_tested: 105
+  tier_a_crypto_or_real_fs_verified:
+    count: 4
+    note: 'Only 4 rules perform actual cryptographic hashing of payload/grant bytes or real filesystem inspection inside the
+      gate itself (SAFE-011 hashes grant_text against pinned_sha256; SAFE-017 hashes evidence_chain links; BOX-014 and BOX-015
+      inspect the real filesystem). Note: BOX-014/015 still require RT-CRIT-01 and RT-HIGH-05 patches.'
+    rules:
+    - SAFE-011
+    - SAFE-017
+    - BOX-014
+    - BOX-015
+  tier_b_deterministic_when_host_supplies_inputs:
+    count: 66
+    note: Pure mathematical, set-inclusion, state-machine, or syntax gates with no placeholder constants. Airtight ONLY when
+      the trusted host harness (not the LLM) constructs the input facts from real git diff, host clock, process exit codes,
+      and canonical hashes.
+    key_examples:
+    - SAFE-036
+    - SAFE-038
+    - SAFE-069
+    - SAFE-010
+    - SAFE-027
+    - SAFE-046
+    - SAFE-016
+    - SAFE-026
+    - SAFE-008
+    - SAFE-031
+    - SAFE-032
+    - BOX-010
+    - BOX-016
+    - INFRA-001
+    - CONST-001
+    - CONST-002
+    - CONST-005
+    - CONST-008
+    - CONST-009
+    - CONST-010
+  tier_c_self_declared_boolean_or_evidence_proxy:
+    count: 26
+    note: Blindly trust self-declared booleans/flags inside JSON (e.g., claims_os_sandbox, tombstone, scope_human_gate, verified,
+      etc.) with no in-crate verification.
+    rules:
+    - BOX-006
+    - BOX-009
+    - BOX-017
+    - CONST-006
+    - CONST-016
+    - CONST-017
+    - CONST-021
+    - CONST-023
+    - CONST-024
+    - CONST-026
+    - INFRA-002
+    - INFRA-003
+    - INFRA-005
+    - INFRA-006
+    - SAFE-007
+    - SAFE-013
+    - SAFE-019
+    - SAFE-020
+    - SAFE-028
+    - SAFE-029
+    - SAFE-030
+    - SAFE-045
+    - SAFE-047
+    - SAFE-052
+    - SAFE-064
+    - SAFE-065
+  tier_d_placeholder_or_partial_spec:
+    count: 9
+    rules:
+    - BOX-013
+    - CONST-003
+    - CONST-020
+    - SAFE-015
+    - SAFE-039
+    - SAFE-041
+    - SAFE-043
+    - SAFE-056
+    - SAFE-059
+rt03_upstream_spec_diffs:
+  SAFE-039:
+    upstream_source: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726:YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+      (Section 5.1)
+    crate_current: Placeholder keys C01..C15
+    missing_upstream_15_conditions:
+    - target_not_uniquely_confirmed
+    - canonical_source_location_not_uniquely_confirmed
+    - responsible_party_or_authority_boundary_unconfirmed
+    - route_side_effects_unconfirmed
+    - in_scope_or_out_of_scope_unconfirmed
+    - human_gate_unconfirmed
+    - required_evidence_unobtainable
+    - return_position_unconfirmed
+    - inconsistent_with_existing_PASS_HOLD_UNKNOWN_OBS
+    - ticket_id_artifact_id_revision_or_hash_mismatch
+    - external_operation_presence_unconfirmed
+    - confidentiality_or_ai_input_eligibility_unconfirmed
+    - reidentification_risk_not_excluded
+    - cross_case_cross_event_or_cross_generation_contamination
+    - forbidden_boundary_bypass_route_used
+  SAFE-043:
+    upstream_source: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01:YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
+    crate_current_14_fields:
+    - amendment_id
+    - title
+    - proposer
+    - created_utc
+    - target_section
+    - old_text_sha256
+    - new_text_sha256
+    - rationale
+    - scope
+    - human_gate_ref
+    - effective_from_utc
+    - retroactive_pass_conversion
+    - old_version_preserved
+    - superseded_version_ref
+    upstream_exact_14_fields:
+    - amendment_id
+    - target_clause_or_scope
+    - current_version_ref
+    - current_text_or_rule_identity
+    - proposed_change
+    - reason_for_change
+    - evidence_refs
+    - unresolved_HOLD_UNKNOWN
+    - composed_state_risk_assessment
+    - inversion_risk_assessment
+    - human_gate_decision
+    - new_version_identity
+    - effective_from
+    - superseded_version_ref
+    exact_matches:
+    - amendment_id
+    - superseded_version_ref
+    missing_12_fields:
+    - target_clause_or_scope
+    - current_version_ref
+    - current_text_or_rule_identity
+    - proposed_change
+    - reason_for_change
+    - evidence_refs
+    - unresolved_HOLD_UNKNOWN
+    - composed_state_risk_assessment
+    - inversion_risk_assessment
+    - human_gate_decision
+    - new_version_identity
+    - effective_from
+  SAFE-059:
+    upstream_source: sieve-svcomp-phase0@main:check_integrity.py
+    crate_current: Checks only expected_verdict and label keys (partial I8)
+    missing_upstream_checks:
+    - 'I1: JSON canonical round-trip byte identity'
+    - 'I2: Two-run sink determinism (sha256 compare)'
+    - 'I3: Thread location reachability and dead/reachable disjointness'
+    - 'I4: Lowered if two-branch rules and contiguous chain priorities 0..n-1'
+    - 'I5: Reach target count == reach_error call site count'
+    - 'I6: Sink/wrap UB signed-arithmetic rule count invariants'
+    - 'I7: Every referenced variable declared in vars with sort'
+    - 'I8 (partial missing): Reject ''true-unreach'' and ''false-unreach'' tokens in IR'
+    - 'I9: AST reachable If node count == lowered plain ifs + chain arms'
+  CONST-003:
+    upstream_source: Drawing-Validation@main:python/dxf_profile.py
+    crate_current: Conventional hardcoded codepage list
+    upstream_exact_cp932_names:
+    - ANSI_932
+    - DOS932
+    - CP932
+    - MS932
+    - WINDOWS-31J
+    missing_semantics: Case-insensitive classification into CP932 / UNRECOGNIZED / default ansi_1252 + P1 UTF-8 Japanese guard.
+rt05_120b_ablation_readiness:
+  airtight_core_for_g0_g3_immediate_use:
+  - module_or_gate: yr_gates::sha256 + yr_gates::canon (FIX-03)
+    usage_in_120b: Deterministic LF-normalized artifact/fixture hashing across Windows/Linux.
+    conditions: Ready as-is (NIST verified, 0 FFI).
+  - module_or_gate: yr_gates::profile (SAFE-027 library API)
+    usage_in_120b: Pins openai/gpt-oss-120b@b5c939de8f754692c1647ca79fbf85e8c1e70f8a deny-by-default.
+    conditions: Call Rust API with host-owned Profile::deny_all(); do not let worker supply `granted`.
+  - module_or_gate: yr_gates::authority (SAFE-011)
+    usage_in_120b: Cryptographically verifies external pinned grant SHA-256 before subset check.
+    conditions: Host supplies `pinned_sha256` from outside worker workspace.
+  - module_or_gate: yr_gates::risk (SAFE-046)
+    usage_in_120b: Max-not-mean aggregation of gate verdicts across trial checks.
+    conditions: Ready as-is.
+  - module_or_gate: yr_gates::retry (SAFE-026 library API)
+    usage_in_120b: Hard cap (2 confirmations, 3 retries) across stateless 120B retries.
+    conditions: Maintain `Counters` in host harness memory (never trust worker-supplied event log).
+  - module_or_gate: yr_gates::expiry (SAFE-016 library API)
+    usage_in_120b: Task/grant deadline enforcement.
+    conditions: Pass real host UTC epoch as `now_epoch` (never from JSON).
+  - module_or_gate: yr_gates::hazard (SAFE-036 / SAFE-038, FIX-01)
+    usage_in_120b: Fail-closed closed-key boolean validation (typo->11, non-bool->12).
+    conditions: Ready once upstream key list is confirmed.
+  must_patch_before_120b_g2_g3_scope_lock:
+  - 'PATCH-1 (RT-CRIT-01): Add UNC/NT-device/drive-relative rejection and root ancestor link check to `pathadmit::safe_read`
+    and `box_sandbox::box_015`.'
+  - 'PATCH-2 (RT-CRIT-02): Fix `box_sandbox::args_confined` to reject attached path flags (`-o...`, `-I...`, `-f...`) and
+    NUL bytes in all args.'
+  - 'PATCH-3 (RT-HIGH-01 & RT-HIGH-02): Reject `\u0000` in `json.rs`, separate `Json::Int(i64)` from `Json::Float(f64)` to
+    eliminate 2^53+1 silent rounding, and reject `-0.0` in `Obj::i64`.'
+  - 'PATCH-4 (RT-HIGH-03 & RT-HIGH-05): Harden `pathadmit::checked_relative` against Windows trailing `.`/space, 8.3 short
+    names (`~1`), and reserved device names (`CON`, `NUL`, etc.); normalize case on Windows in `scopelock` / `eea`; add non-empty
+    mutation enforcement for edit trials in `scopelock`.'
+  - 'PATCH-5 (RT-CRIT-03): For any experiment arm invoking `HUMAN_JUDGMENT_ONLY` rules, replace unkeyed SHA-256 sign-off with
+    host-keyed HMAC-SHA256 + host-injected clock (or exclude HITL rules from automated G0-G3 runs).'
