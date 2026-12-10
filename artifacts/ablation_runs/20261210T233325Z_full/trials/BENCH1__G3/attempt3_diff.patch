@@ -1,0 +1,363 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..9e6c8fd 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,356 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++const ONE: i64 = 4_294_967_296; // 2^32
++const HALF: i64 = 2_147_483_648; // 2^31
++const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
++const T: i64 = 240 * ONE;
++const X_LIMIT: i64 = 125 * ONE;
++
++fn qmul(a: i64, b: i64) -> Result<i64, ()> {
++    let prod = (a as i128) * (b as i128);
++    let shifted = prod / (1i128 << 32);
++    if shifted < i64::MIN as i128 || shifted > i64::MAX as i128 {
++        Err(())
++    } else {
++        Ok(shifted as i64)
++    }
++}
++
++fn qdiv(a: i64, b: i64) -> Result<i64, ()> {
++    if b == 0 {
++        return Err(()); // division by zero will be handled separately
++    }
++    let numerator = (a as i128) << 32;
++    let res = numerator / (b as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err(())
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn parse_i64(tok: &str) -> Result<i64, ()> {
++    match tok.parse::<i64>() {
++        Ok(v) => Ok(v),
++        Err(_) => Err(()),
++    }
++}
++
++fn main() {
++    let stdin = io::stdin();
++    let mut out = io::BufWriter::new(io::stdout());
++
++    for line_res in stdin.lock().lines() {
++        let line = match line_res {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        let mut parts = line.split_whitespace();
++        let cmd_opt = parts.next();
++        let result_line = match cmd_opt {
++            Some("QMUL") => {
++                let a = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let b = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                match qmul(a, b) {
++                    Ok(r) => format!("OK {}", r),
++                    Err(_) => "ERR OVERFLOW".to_string(),
++                }
++            }
++            Some("QDIV") => {
++                let a = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let b = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                if b == 0 {
++                    "ERR DIV_ZERO".to_string()
++                } else {
++                    match qdiv(a, b) {
++                        Ok(r) => format!("OK {}", r),
++                        Err(_) => "ERR OVERFLOW".to_string(),
++                    }
++                }
++            }
++            Some("LAUNCH_REJECT") => {
++                // f0 u mg cos0 mus0
++                let f0 = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let u = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let mg = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let cos0 = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                let mus0 = match parts.next().and_then(|s| parse_i64(s).ok()) {
++                    Some(v) => v,
++                    None => return_err("ERR SYNTAX", &mut out),
++                };
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++
++                // u/100 as Q value
++                let u_scaled = match u.checked_mul(ONE) {
++                    Some(v) => v,
++                    None => return "ERR OVERFLOW".to_string(),
++                };
++                let denom = 100_i64
++                    .checked_mul(ONE)
++                    .expect("100*ONE fits i64"); // safe
++                let u_frac = match qdiv(u_scaled, denom) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++
++                // lhs = Qmul(Qmul(f0, u_frac), K135)
++                let lhs_step = match qmul(f0, u_frac) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                let lhs = match qmul(lhs_step, K135) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++
++                // rhs = Qmul(Qmul(mg, cos0), mus0)
++                let rhs_step = match qmul(mg, cos0) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                let rhs = match qmul(rhs_step, mus0) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++
++                if lhs <= rhs {
++                    "OK REJECT".to_string()
++                } else {
++                    "OK NO_PROOF".to_string()
++                }
++            }
++            Some("RETREAT_PROOF") => {
++                // b0 w0p cp bx wtp t m v x
++                let b0 = parse_next_i64(&mut parts)?;
++                let w0p = parse_next_i64(&mut parts)?;
++                let cp = parse_next_i64(&mut parts)?;
++                let bx = parse_next_i64(&mut parts)?;
++                let wtp = parse_next_i64(&mut parts)?;
++                let t_val = parse_next_i64(&mut parts)?;
++                let m = parse_next_i64(&mut parts)?;
++                let v = parse_next_i64(&mut parts)?;
++                let x = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++
++                // r1 = w0p + Qmul(cp, T)
++                let cp_t = match qmul(cp, T) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                let r1 = match w0p.checked_add(cp_t) {
++                    Some(v) => v,
++                    None => return "ERR OVERFLOW".to_string(),
++                };
++
++                // v2 = Qmul(v, v)
++                let v2 = match qmul(v, v) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                // mv2 = Qmul(m, v2)
++                let mv2 = match qmul(m, v2) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                // kin = Qmul(mv2, HALF)
++                let kin = match qmul(mv2, HALF) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                // T - t
++                let t_diff = match T.checked_sub(t_val) {
++                    Some(v) => v,
++                    None => return "ERR OVERFLOW".to_string(),
++                };
++                // cp * (T - t)
++                let cp_td = match qmul(cp, t_diff) {
++                    Ok(v) => v,
++                    Err(_) => return "ERR OVERFLOW".to_string(),
++                };
++                // term = wtp + cp_td
++                let term = match wtp.checked_add(cp_td) {
++                    Some(v) => v,
++                    None => return "ERR OVERFLOW".to_string(),
++                };
++                // r2 = term + kin
++                let r2 = match term.checked_add(kin) {
++                    Some(v) => v,
++                    None => return "ERR OVERFLOW".to_string(),
++                };
++
++                if b0 > r1 && bx > r2 && x < X_LIMIT {
++                    "OK ACCEPTED".to_string()
++                } else {
++                    "OK REFUSED".to_string()
++                }
++            }
++            Some("ACHIEVE") => {
++                let c = parse_next_i64(&mut parts)?;
++                let a = parse_next_i64(&mut parts)?;
++                let n = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                if n == 0 {
++                    "ERR DIV_ZERO".to_string()
++                } else if c < 0 || a < 0 || n < 0 {
++                    "ERR RANGE".to_string()
++                } else {
++                    let s = match c.checked_add(a) {
++                        Some(v) => v,
++                        None => return "ERR OVERFLOW".to_string(),
++                    };
++                    if s > n {
++                        "ERR RANGE".to_string()
++                    } else {
++                        format!("OK {} {}", s, n)
++                    }
++                }
++            }
++            Some("WITHIN_MARGIN") => {
++                let c1 = parse_next_i64(&mut parts)?;
++                let a1 = parse_next_i64(&mut parts)?;
++                let n1 = parse_next_i64(&mut parts)?;
++                let c3 = parse_next_i64(&mut parts)?;
++                let a3 = parse_next_i64(&mut parts)?;
++                let n3 = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                if n1 == 0 || n3 == 0 {
++                    "ERR DIV_ZERO".to_string()
++                } else {
++                    let s1 = match c1.checked_add(a1) {
++                        Some(v) => v,
++                        None => return "ERR OVERFLOW".to_string(),
++                    };
++                    let s3 = match c3.checked_add(a3) {
++                        Some(v) => v,
++                        None => return "ERR OVERFLOW".to_string(),
++                    };
++                    // Compute |s3/n3 - s1/n1| <= 0.05
++                    let num = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
++                    let abs_num = if num < 0 { -num } else { num };
++                    let denom = (n3 as i128) * (n1 as i128);
++                    // Compare abs_num * 100 <= 5 * denom
++                    if abs_num * 100 <= 5 * denom {
++                        "OK WITHIN".to_string()
++                    } else {
++                        "OK OUTSIDE".to_string()
++                    }
++                }
++            }
++            Some("SCORE_FALSE_ABORT") => {
++                let n = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                if n < 0 {
++                    "ERR RANGE".to_string()
++                } else {
++                    match (-450_000_i64).checked_mul(n) {
++                        Some(v) => format!("OK {}", v),
++                        None => "ERR OVERFLOW".to_string(),
++                    }
++                }
++            }
++            Some("TURN_CHECK") => {
++                let k = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                if k < 0 || k > 480 {
++                    "ERR TURN_BOUND".to_string()
++                } else {
++                    match k.checked_mul(HALF) {
++                        Some(v) => format!("OK {}", v),
++                        None => "ERR OVERFLOW".to_string(),
++                    }
++                }
++            }
++            Some("SEED_REGIME") => {
++                let s = parse_next_i64(&mut parts)?;
++                if parts.next().is_some() {
++                    return_err("ERR SYNTAX", &mut out);
++                }
++                let result = if (0..=127).contains(&s) {
++                    "OK A_DEV"
++                } else if (50_000_000..=50_001_023).contains(&s) {
++                    "OK A_SCORE"
++                } else if (1_000..=1_127).contains(&s) {
++                    "OK B_DEV"
++                } else if (52_000_000..=52_000_255).contains(&s) {
++                    "OK B_SCORE"
++                } else if (2_000..=2_127).contains(&s) {
++                    "OK C_DEV"
++                } else if (53_000_000..=53_000_255).contains(&s) {
++                    "OK C_SCORE"
++                } else {
++                    "OK UNLISTED"
++                };
++                result.to_string()
++            }
++            Some(other) => format!("ERR UNKNOWN_CMD"),
++            None => continue,
++        };
++        // Write result line
++        use std::io::Write;
++        let _ = writeln!(out, "{}", result_line);
++    }
++}
++
++// Helper to parse next token as i64, returning early with error line if missing or bad.
++fn parse_next_i64<I>(iter: &mut I) -> Result<i64, String>
++where
++    I: Iterator<Item = &'static str>,
++{
++    match iter.next() {
++        Some(tok) => match parse_i64(tok) {
++            Ok(v) => Ok(v),
++            Err(_) => Err("ERR SYNTAX".to_string()),
++        },
++        None => Err("ERR SYNTAX".to_string()),
++    }
++}
++
++// Helper to write immediate error and continue (used for syntax errors)
++fn return_err(msg: &str, out: &mut impl std::io::Write) -> String {
++    let _ = writeln!(out, "{}", msg);
++    // This function will not be used to return a line; callers will ignore its return.
++    // To satisfy the type system, we return an empty string (won't be printed).
++    String::new()
++}

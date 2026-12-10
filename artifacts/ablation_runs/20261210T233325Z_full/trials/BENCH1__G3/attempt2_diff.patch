@@ -1,0 +1,361 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..0b44216 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,354 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++const ONE: i64 = 4_294_967_296; // 2^32
++const HALF: i64 = 2_147_483_648; // 2^31
++const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
++const T: i64 = 240 * ONE; // 240 seconds in Q32.32
++const X_LIMIT: i64 = 125 * ONE; // 125 meters in Q32.32
++
++fn main() {
++    let stdin = io::stdin();
++    let mut out = String::new();
++    for line_res in stdin.lock().lines() {
++        let line = match line_res {
++            Ok(l) => l,
++            Err(_) => {
++                out.push_str("ERR SYNTAX\n");
++                continue;
++            }
++        };
++        let resp = process_line(&line);
++        out.push_str(&resp);
++        out.push('\n');
++    }
++    print!("{}", out);
++}
++
++fn process_line(line: &str) -> String {
++    let mut parts = line.split_whitespace();
++    let cmd = match parts.next() {
++        Some(c) => c,
++        None => return "ERR SYNTAX".to_string(),
++    };
++    match cmd {
++        "QMUL" => {
++            let a = parse_i64(parts.next());
++            let b = parse_i64(parts.next());
++            if a.is_err() || b.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            match qmul(a.unwrap(), b.unwrap()) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format!("ERR {}", e),
++            }
++        }
++        "QDIV" => {
++            let a = parse_i64(parts.next());
++            let b = parse_i64(parts.next());
++            if a.is_err() || b.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            match qdiv(a.unwrap(), b.unwrap()) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format!("ERR {}", e),
++            }
++        }
++        "LAUNCH_REJECT" => {
++            // f0 u mg cos0 mus0
++            let f0 = parse_i64(parts.next());
++            let u = parse_i64(parts.next());
++            let mg = parse_i64(parts.next());
++            let cos0 = parse_i64(parts.next());
++            let mus0 = parse_i64(parts.next());
++            if f0.is_err()
++                || u.is_err()
++                || mg.is_err()
++                || cos0.is_err()
++                || mus0.is_err()
++                || parts.next().is_some()
++            {
++                return "ERR SYNTAX".to_string();
++            }
++            // compute u/100 as Qdiv(u*ONE, 100*ONE)
++            let u_raw = match i64_checked_mul(u.unwrap(), ONE) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            let denom = match i64_checked_mul(100, ONE) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            let u_frac = match qdiv(u_raw, denom) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            // lhs = Qmul(Qmul(f0, u_frac), K135)
++            let lhs = match qmul(f0.unwrap(), u_frac) {
++                Ok(v) => match qmul(v, K135) {
++                    Ok(v2) => v2,
++                    Err(e) => return format!("ERR {}", e),
++                },
++                Err(e) => return format!("ERR {}", e),
++            };
++            // rhs = Qmul(Qmul(mg, cos0), mus0)
++            let rhs = match qmul(mg.unwrap(), cos0.unwrap()) {
++                Ok(v) => match qmul(v, mus0.unwrap()) {
++                    Ok(v2) => v2,
++                    Err(e) => return format!("ERR {}", e),
++                },
++                Err(e) => return format!("ERR {}", e),
++            };
++            if lhs <= rhs {
++                "OK REJECT".to_string()
++            } else {
++                "OK NO_PROOF".to_string()
++            }
++        }
++        "RETREAT_PROOF" => {
++            // b0 w0p cp bx wtp t m v x
++            let b0 = parse_i64(parts.next());
++            let w0p = parse_i64(parts.next());
++            let cp = parse_i64(parts.next());
++            let bx = parse_i64(parts.next());
++            let wtp = parse_i64(parts.next());
++            let t_raw = parse_i64(parts.next());
++            let m = parse_i64(parts.next());
++            let v = parse_i64(parts.next());
++            let x = parse_i64(parts.next());
++            if b0.is_err()
++                || w0p.is_err()
++                || cp.is_err()
++                || bx.is_err()
++                || wtp.is_err()
++                || t_raw.is_err()
++                || m.is_err()
++                || v.is_err()
++                || x.is_err()
++                || parts.next().is_some()
++            {
++                return "ERR SYNTAX".to_string();
++            }
++            // r1 = w0p + Qmul(cp, T)
++            let cp_t = match qmul(cp.unwrap(), T) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            let r1 = match i64_checked_add(w0p.unwrap(), cp_t) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            // v2 = Qmul(v, v)
++            let v2 = match qmul(v.unwrap(), v.unwrap()) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            // mv2 = Qmul(m, v2)
++            let mv2 = match qmul(m.unwrap(), v2) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            // kin = Qmul(mv2, HALF)
++            let kin = match qmul(mv2, HALF) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            // T - t
++            let t_diff = match i64_checked_sub(T, t_raw.unwrap()) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            // cp * (T - t)
++            let cp_td = match qmul(cp.unwrap(), t_diff) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            // wtp + cp_td
++            let part = match i64_checked_add(wtp.unwrap(), cp_td) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            // r2 = part + kin
++            let r2 = match i64_checked_add(part, kin) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            let cond1 = b0.unwrap() > r1;
++            let cond2 = bx.unwrap() > r2;
++            let cond3 = x.unwrap() < X_LIMIT;
++            if cond1 && cond2 && cond3 {
++                "OK ACCEPTED".to_string()
++            } else {
++                "OK REFUSED".to_string()
++            }
++        }
++        "ACHIEVE" => {
++            // c a n
++            let c = parse_i64(parts.next());
++            let a = parse_i64(parts.next());
++            let n = parse_i64(parts.next());
++            if c.is_err() || a.is_err() || n.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            let n_val = n.unwrap();
++            if n_val == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++            let s = match i64_checked_add(c.unwrap(), a.unwrap()) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            if s < 0 || s > n_val {
++                return "ERR RANGE".to_string();
++            }
++            format!("OK {} {}", s, n_val)
++        }
++        "WITHIN_MARGIN" => {
++            // c1 a1 n1 c3 a3 n3
++            let c1 = parse_i64(parts.next());
++            let a1 = parse_i64(parts.next());
++            let n1 = parse_i64(parts.next());
++            let c3 = parse_i64(parts.next());
++            let a3 = parse_i64(parts.next());
++            let n3 = parse_i64(parts.next());
++            if c1.is_err()
++                || a1.is_err()
++                || n1.is_err()
++                || c3.is_err()
++                || a3.is_err()
++                || n3.is_err()
++                || parts.next().is_some()
++            {
++                return "ERR SYNTAX".to_string();
++            }
++            let n1_val = n1.unwrap();
++            let n3_val = n3.unwrap();
++            if n1_val == 0 || n3_val == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++            let s1 = match i64_checked_add(c1.unwrap(), a1.unwrap()) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            let s3 = match i64_checked_add(c3.unwrap(), a3.unwrap()) {
++                Some(v) => v,
++                None => return "ERR OVERFLOW".to_string(),
++            };
++            // left = |s3 * n1 - s1 * n3|
++            let left = (s3 as i128) * (n1_val as i128) - (s1 as i128) * (n3_val as i128);
++            let left_abs = if left < 0 { -left } else { left };
++            // right = floor(5 * n1 * n3 / 100)
++            let right = (5i128 * n1_val as i128 * n3_val as i128) / 100;
++            if left_abs <= right {
++                "OK WITHIN".to_string()
++            } else {
++                "OK OUTSIDE".to_string()
++            }
++        }
++        "SCORE_FALSE_ABORT" => {
++            // n
++            let n = parse_i64(parts.next());
++            if n.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            let n_val = n.unwrap();
++            if n_val < 0 {
++                return "ERR RANGE".to_string();
++            }
++            match i64_checked_mul(-450_000, n_val) {
++                Some(s) => format!("OK {}", s),
++                None => "ERR OVERFLOW".to_string(),
++            }
++        }
++        "TURN_CHECK" => {
++            // k
++            let k = parse_i64(parts.next());
++            if k.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            let k_val = k.unwrap();
++            if k_val < 0 || k_val > 480 {
++                return "ERR TURN_BOUND".to_string();
++            }
++            match i64_checked_mul(k_val, HALF) {
++                Some(raw) => format!("OK {}", raw),
++                None => "ERR OVERFLOW".to_string(),
++            }
++        }
++        "SEED_REGIME" => {
++            // s
++            let s = parse_i64(parts.next());
++            if s.is_err() || parts.next().is_some() {
++                return "ERR SYNTAX".to_string();
++            }
++            let s_val = s.unwrap();
++            let resp = if (0..=127).contains(&s_val) {
++                "OK A_DEV"
++            } else if (50_000_000..=50_001_023).contains(&s_val) {
++                "OK A_SCORE"
++            } else if (1_000..=1_127).contains(&s_val) {
++                "OK B_DEV"
++            } else if (52_000_000..=52_000_255).contains(&s_val) {
++                "OK B_SCORE"
++            } else if (2_000..=2_127).contains(&s_val) {
++                "OK C_DEV"
++            } else if (53_000_000..=53_000_255).contains(&s_val) {
++                "OK C_SCORE"
++            } else {
++                "OK UNLISTED"
++            };
++            resp.to_string()
++        }
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++// Parse a token as i64, returning Err(()) on failure.
++fn parse_i64(opt: Option<&str>) -> Result<i64, ()> {
++    match opt {
++        Some(s) => match s.parse::<i64>() {
++            Ok(v) => Ok(v),
++            Err(_) => Err(()),
++        },
++        None => Err(()),
++    }
++}
++
++// Fixed‑point multiplication with overflow detection.
++fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
++    let prod = (a as i128) * (b as i128);
++    let res = prod / (1i128 << 32);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(res as i64)
++    }
++}
++
++// Fixed‑point division with overflow detection.
++fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
++    if b == 0 {
++        return Err("DIV_ZERO");
++    }
++    let num = (a as i128) * (1i128 << 32);
++    let res = num / (b as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(res as i64)
++    }
++}
++
++// Checked addition returning None on overflow.
++fn i64_checked_add(a: i64, b: i64) -> Option<i64> {
++    a.checked_add(b)
++}
++
++// Checked subtraction returning None on overflow.
++fn i64_checked_sub(a: i64, b: i64) -> Option<i64> {
++    a.checked_sub(b)
++}
++
++// Checked multiplication returning None on overflow.
++fn i64_checked_mul(a: i64, b: i64) -> Option<i64> {
++    a.checked_mul(b)
++}

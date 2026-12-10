@@ -1,0 +1,315 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..80a8cd3 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,308 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++const ONE: i64 = 4_294_967_296; // 2^32
++const HALF: i64 = 2_147_483_648; // 2^31
++const K135: i64 = 5_798_205_849; // floor(1.35 * 2^32)
++const T: i64 = 240 * ONE;
++const X_LIMIT: i64 = 125 * ONE;
++
++#[derive(Debug, Clone, Copy)]
++enum CmdError {
++    Overflow,
++    DivZero,
++    Syntax,
++    UnknownCmd,
++    TurnBound,
++    Range,
++}
++
++fn check_i64(v: i128) -> Result<i64, CmdError> {
++    if v < i128::from(i64::MIN) || v > i128::from(i64::MAX) {
++        Err(CmdError::Overflow)
++    } else {
++        Ok(v as i64)
++    }
++}
++
++fn qmul(a: i64, b: i64) -> Result<i64, CmdError> {
++    let prod = (a as i128) * (b as i128);
++    let res = prod / (ONE as i128);
++    check_i64(res)
++}
++
++fn qdiv(a: i64, b: i64) -> Result<i64, CmdError> {
++    if b == 0 {
++        return Err(CmdError::DivZero);
++    }
++    let num = (a as i128) * (ONE as i128);
++    let res = num / (b as i128);
++    check_i64(res)
++}
++
++fn add_i64(a: i64, b: i64) -> Result<i64, CmdError> {
++    let sum = (a as i128) + (b as i128);
++    check_i64(sum)
++}
++
++fn sub_i64(a: i64, b: i64) -> Result<i64, CmdError> {
++    let diff = (a as i128) - (b as i128);
++    check_i64(diff)
++}
++
++fn mul_i64(a: i64, b: i64) -> Result<i64, CmdError> {
++    let prod = (a as i128) * (b as i128);
++    check_i64(prod)
++}
++
++fn parse_i64(tok: &str) -> Result<i64, CmdError> {
++    match tok.parse::<i64>() {
++        Ok(v) => Ok(v),
++        Err(_) => Err(CmdError::Syntax),
++    }
++}
++
++fn handle_qmul(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 2 {
++        return Err(CmdError::Syntax);
++    }
++    let a = parse_i64(args[0])?;
++    let b = parse_i64(args[1])?;
++    let r = qmul(a, b)?;
++    Ok(format!("OK {}", r))
++}
++
++fn handle_qdiv(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 2 {
++        return Err(CmdError::Syntax);
++    }
++    let a = parse_i64(args[0])?;
++    let b = parse_i64(args[1])?;
++    let r = qdiv(a, b)?;
++    Ok(format!("OK {}", r))
++}
++
++fn handle_launch_reject(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 5 {
++        return Err(CmdError::Syntax);
++    }
++    let f0 = parse_i64(args[0])?;
++    let u = parse_i64(args[1])?;
++    let mg = parse_i64(args[2])?;
++    let cos0 = parse_i64(args[3])?;
++    let mus0 = parse_i64(args[4])?;
++
++    // u/100 as Q32.32
++    let u_num_i128 = (u as i128) * (ONE as i128);
++    let u_num = check_i64(u_num_i128)?;
++    let denom = 100_i64
++        .checked_mul(ONE)
++        .ok_or(CmdError::Overflow)?;
++    let u_frac = qdiv(u_num, denom)?;
++
++    // lhs = Qmul(Qmul(f0, u_frac), K135)
++    let lhs1 = qmul(f0, u_frac)?;
++    let lhs = qmul(lhs1, K135)?;
++
++    // rhs = Qmul(Qmul(mg, cos0), mus0)
++    let rhs1 = qmul(mg, cos0)?;
++    let rhs = qmul(rhs1, mus0)?;
++
++    if lhs <= rhs {
++        Ok("OK REJECT".to_string())
++    } else {
++        Ok("OK NO_PROOF".to_string())
++    }
++}
++
++fn handle_retreat_proof(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 10 {
++        return Err(CmdError::Syntax);
++    }
++    let b0 = parse_i64(args[0])?;
++    let w0p = parse_i64(args[1])?;
++    let cp = parse_i64(args[2])?;
++    let bx = parse_i64(args[3])?;
++    let wtp = parse_i64(args[4])?;
++    let t_raw = parse_i64(args[5])?;
++    let m = parse_i64(args[6])?;
++    let v = parse_i64(args[7])?;
++    let x = parse_i64(args[8])?;
++
++    // r1 = w0p + Qmul(cp, T)
++    let cp_t = qmul(cp, T)?;
++    let r1 = add_i64(w0p, cp_t)?;
++
++    // v2 = Qmul(v, v)
++    let v2 = qmul(v, v)?;
++    // mv2 = Qmul(m, v2)
++    let mv2 = qmul(m, v2)?;
++    // kin = Qmul(mv2, HALF)
++    let kin = qmul(mv2, HALF)?;
++
++    // cp * (T - t)
++    let t_diff = sub_i64(T, t_raw)?;
++    let cp_td = qmul(cp, t_diff)?;
++    // (wtp + cp*(T - t))
++    let part = add_i64(wtp, cp_td)?;
++    // r2 = part + kin
++    let r2 = add_i64(part, kin)?;
++
++    if b0 > r1 && bx > r2 && x < X_LIMIT {
++        Ok("OK ACCEPTED".to_string())
++    } else {
++        Ok("OK REFUSED".to_string())
++    }
++}
++
++fn handle_achieve(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 3 {
++        return Err(CmdError::Syntax);
++    }
++    let c = parse_i64(args[0])?;
++    let a = parse_i64(args[1])?;
++    let n = parse_i64(args[2])?;
++
++    if n == 0 {
++        return Err(CmdError::DivZero);
++    }
++    if c < 0 || a < 0 || n < 0 {
++        return Err(CmdError::Range);
++    }
++    let s = add_i64(c, a)?;
++    if s > n {
++        return Err(CmdError::Range);
++    }
++    Ok(format!("OK {} {}", s, n))
++}
++
++fn handle_within_margin(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 6 {
++        return Err(CmdError::Syntax);
++    }
++    let c1 = parse_i64(args[0])?;
++    let a1 = parse_i64(args[1])?;
++    let n1 = parse_i64(args[2])?;
++    let c3 = parse_i64(args[3])?;
++    let a3 = parse_i64(args[4])?;
++    let n3 = parse_i64(args[5])?;
++
++    if n1 == 0 || n3 == 0 {
++        return Err(CmdError::DivZero);
++    }
++
++    let s1 = add_i64(c1, a1)?;
++    let s3 = add_i64(c3, a3)?;
++
++    // Compute |s3/n3 - s1/n1| <= 0.05
++    // => |s3*n1 - s1*n3| * 100 <= 5 * n1 * n3
++    let s3_n1 = mul_i64(s3, n1)?;
++    let s1_n3 = mul_i64(s1, n3)?;
++    let diff = (s3_n1 as i128 - s1_n3 as i128).abs();
++
++    let left_i128 = diff
++        .checked_mul(100)
++        .ok_or(CmdError::Overflow)?;
++    // right = 5 * n1 * n3
++    let n1_n3 = mul_i64(n1, n3)?;
++    let right_i128 = (5_i128)
++        .checked_mul(n1_n3 as i128)
++        .ok_or(CmdError::Overflow)?;
++
++    if left_i128 <= right_i128 {
++        Ok("OK WITHIN".to_string())
++    } else {
++        Ok("OK OUTSIDE".to_string())
++    }
++}
++
++fn handle_score_false_abort(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 1 {
++        return Err(CmdError::Syntax);
++    }
++    let n = parse_i64(args[0])?;
++    if n < 0 {
++        return Err(CmdError::Range);
++    }
++    let prod_i128 = (-450_000_i128) * (n as i128);
++    let s = check_i64(prod_i128)?;
++    Ok(format!("OK {}", s))
++}
++
++fn handle_turn_check(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 1 {
++        return Err(CmdError::Syntax);
++    }
++    let k = parse_i64(args[0])?;
++    if k < 0 || k > 480 {
++        return Err(CmdError::TurnBound);
++    }
++    let raw_i128 = (k as i128) * (HALF as i128); // HALF = 2^31
++    let raw = check_i64(raw_i128)?;
++    Ok(format!("OK {}", raw))
++}
++
++fn handle_seed_regime(args: &[&str]) -> Result<String, CmdError> {
++    if args.len() != 1 {
++        return Err(CmdError::Syntax);
++    }
++    let s = parse_i64(args[0])?;
++    let label = if (0..=127).contains(&s) {
++        "A_DEV"
++    } else if (50_000_000..=50_001_023).contains(&s) {
++        "A_SCORE"
++    } else if (1_000..=1_127).contains(&s) {
++        "B_DEV"
++    } else if (52_000_000..=52_000_255).contains(&s) {
++        "B_SCORE"
++    } else if (2_000..=2_127).contains(&s) {
++        "C_DEV"
++    } else if (53_000_000..=53_000_255).contains(&s) {
++        "C_SCORE"
++    } else {
++        "UNLISTED"
++    };
++    Ok(format!("OK {}", label))
++}
++
++fn process_line(line: &str) -> String {
++    let tokens: Vec<&str> = line.split_whitespace().collect();
++    if tokens.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++    let cmd = tokens[0];
++    let args = &tokens[1..];
++    let result = match cmd {
++        "QMUL" => handle_qmul(args),
++        "QDIV" => handle_qdiv(args),
++        "LAUNCH_REJECT" => handle_launch_reject(args),
++        "RETREAT_PROOF" => handle_retreat_proof(args),
++        "ACHIEVE" => handle_achieve(args),
++        "WITHIN_MARGIN" => handle_within_margin(args),
++        "SCORE_FALSE_ABORT" => handle_score_false_abort(args),
++        "TURN_CHECK" => handle_turn_check(args),
++        "SEED_REGIME" => handle_seed_regime(args),
++        _ => Err(CmdError::UnknownCmd),
++    };
++    match result {
++        Ok(s) => s,
++        Err(CmdError::Overflow) => "ERR OVERFLOW".to_string(),
++        Err(CmdError::DivZero) => "ERR DIV_ZERO".to_string(),
++        Err(CmdError::Syntax) => "ERR SYNTAX".to_string(),
++        Err(CmdError::UnknownCmd) => "ERR UNKNOWN_CMD".to_string(),
++        Err(CmdError::TurnBound) => "ERR TURN_BOUND".to_string(),
++        Err(CmdError::Range) => "ERR RANGE".to_string(),
++    }
++}
++
++fn main() {
++    let stdin = io::stdin();
++    let lock = stdin.lock();
++    for line_res in lock.lines() {
++        let line = match line_res {
++            Ok(l) => l,
++            Err(_) => continue,
++        };
++        let output = process_line(line.trim());
++        println!("{}", output);
++    }
++}

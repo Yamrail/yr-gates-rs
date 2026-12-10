@@ -1,0 +1,866 @@
+diff --git a/src/main.rs b/src/main.rs
+index 791e159..e4d4a9f 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,859 @@
+-// BENCH-3 skeleton: implement the line protocol in spec.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++fn main() {
++    let stdin = io::stdin();
++    let mut out = String::new();
++    for line_res in stdin.lock().lines() {
++        let line = match line_res {
++            Ok(l) => l,
++            Err(_) => continue,
++        };
++        let answer = process_line(&line);
++        out.push_str(&answer);
++        out.push('\n');
++    }
++    print!("{}", out);
++}
++
++fn process_line(line: &str) -> String {
++    let mut parts = line.split_whitespace();
++    let cmd = match parts.next() {
++        Some(c) => c,
++        None => return err_unknown_cmd(),
++    };
++    match cmd {
++        "LATTICE" => {
++            let a = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            let b = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            if parts.next().is_some() {
++                return err_syntax();
++            }
++            match (parse_code(a), parse_code(b)) {
++                (Ok(a_code), Ok(b_code)) => {
++                    if let Some(m) = lattice_merge(a_code, b_code) {
++                        ok(m.to_string())
++                    } else {
++                        err_range()
++                    }
++                }
++                _ => err_range(),
++            }
++        }
++        "LATTICE_FOLD" => {
++            let mut codes = Vec::new();
++            for token in parts {
++                match parse_code(token) {
++                    Ok(c) => codes.push(c),
++                    Err(_) => return err_range(),
++                }
++            }
++            if codes.is_empty() {
++                return err_syntax();
++            }
++            let mut acc = codes[0];
++            for &c in &codes[1..] {
++                acc = match lattice_merge(acc, c) {
++                    Some(v) => v,
++                    None => return err_range(),
++                };
++            }
++            ok(acc.to_string())
++        }
++        "BLIND_CODE" => {
++            let hex = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            if parts.next().is_some() {
++                return err_syntax();
++            }
++            let bytes = match parse_hex(hex) {
++                Ok(b) => b,
++                Err(_) => return err_syntax(),
++            };
++            if !(1..=96).contains(&bytes.len()) {
++                return ok("INVALID".to_string());
++            }
++            if bytes.iter().all(|&b| is_allowed_blind(b)) {
++                ok("VALID".to_string())
++            } else {
++                ok("INVALID".to_string())
++            }
++        }
++        "M3" => {
++            let hex = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            if parts.next().is_some() {
++                return err_syntax();
++            }
++            let bytes = match parse_hex(hex) {
++                Ok(b) => b,
++                Err(_) => return err_syntax(),
++            };
++            let s = match std::str::from_utf8(&bytes) {
++                Ok(v) => v,
++                Err(_) => return err_utf8(),
++            };
++            let norm = normalize_m3(s);
++            let matches = match_m3_patterns(&norm);
++            if matches.is_empty() {
++                ok("-".to_string())
++            } else {
++                ok(matches.join(","))
++            }
++        }
++        "ROUTE" => {
++            let ext_token = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            let maxbytes_str = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            let hex = match parts.next() {
++                Some(t) => t,
++                None => return err_syntax(),
++            };
++            if parts.next().is_some() {
++                return err_syntax();
++            }
++            let maxbytes = match maxbytes_str.parse::<u64>() {
++                Ok(v) if (1..=268_435_456).contains(&v) => v,
++                _ => return err_range(),
++            };
++            let data = match parse_hex(hex) {
++                Ok(b) => b,
++                Err(_) => return err_syntax(),
++            };
++            let ext_opt = if ext_token == "-" {
++                None
++            } else {
++                Some(normalize_ext(ext_token))
++            };
++            let (exit_code, mut flags) = route_logic(ext_opt, maxbytes, &data);
++            if flags.is_empty() {
++                ok(format!("{} -", exit_code))
++            } else {
++                flags.sort(); // lexical ascending
++                ok(format!("{} {}", exit_code, flags.join(",")))
++            }
++        }
++        _ => err_unknown_cmd(),
++    }
++}
++
++/* ---------- helpers ---------- */
++
++fn err_syntax() -> String {
++    format!("ERR SYNTAX")
++}
++fn err_unknown_cmd() -> String {
++    format!("ERR UNKNOWN_CMD")
++}
++fn err_range() -> String {
++    format!("ERR RANGE")
++}
++fn err_utf8() -> String {
++    format!("ERR UTF8")
++}
++fn ok(payload: String) -> String {
++    format!("OK {}", payload)
++}
++
++/* ---------- LATTICE ---------- */
++
++fn parse_code(tok: &str) -> Result<u8, ()> {
++    match tok.parse::<u8>() {
++        Ok(v) if matches!(v, 0 | 10 | 11 | 12 | 13) => Ok(v),
++        _ => Err(()),
++    }
++}
++
++fn priority(code: u8) -> u8 {
++    match code {
++        13 => 5,
++        11 => 4,
++        10 => 3,
++        12 => 2,
++        0 => 1,
++        _ => 0,
++    }
++}
++
++fn lattice_merge(a: u8, b: u8) -> Option<u8> {
++    if !(matches!(a, 0 | 10 | 11 | 12 | 13) && matches!(b, 0 | 10 | 11 | 12 | 13)) {
++        return None;
++    }
++    if priority(b) > priority(a) {
++        Some(b)
++    } else {
++        Some(a)
++    }
++}
++
++/* ---------- HEX ---------- */
++
++fn parse_hex(tok: &str) -> Result<Vec<u8>, ()> {
++    if tok == "-" {
++        return Ok(Vec::new());
++    }
++    if tok.len() % 2 != 0 {
++        return Err(());
++    }
++    let mut bytes = Vec::with_capacity(tok.len() / 2);
++    let mut chars = tok.chars();
++    while let (Some hi), (Some lo) = (chars.next(), chars.next()) {
++        let hi_val = hi.to_digit(16).ok_or(())?;
++        let lo_val = lo.to_digit(16).ok_or(())?;
++        bytes.push(((hi_val << 4) | lo_val) as u8);
++    }
++    Ok(bytes)
++}
++
++/* ---------- BLIND CODE ---------- */
++
++fn is_allowed_blind(b: u8) -> bool {
++    matches!(b,
++        b'A'..=b'Z' |
++        b'0'..=b'9' |
++        b'_' | b'.' | b':' | b'/' | b'-')
++}
++
++/* ---------- M3 ---------- */
++
++fn normalize_m3(s: &str) -> String {
++    // Step 1: fold fullwidth ASCII and IDEOGRAPHIC SPACE
++    let mut chars: Vec<char> = s.chars().map(|c| {
++        let cp = c as u32;
++        if (0xFF01..=0xFF5E).contains(&cp) {
++            std::char::from_u32(cp - 0xFEE0).unwrap_or(c)
++        } else if cp == 0x3000 {
++            ' '
++        } else {
++            c
++        }
++    }).collect();
++
++    // Step 2: strip specific chars
++    let strip_set = [
++        '\u{200B}', '\u{200C}', '\u{200D}', '\u{FEFF}', '\u{2060}', '\u{00AD}'
++    ];
++    chars.retain(|c| !strip_set.contains(c));
++
++    // Step 3: collapse whitespace (U+0009..U+000D, U+0020) into single space, no trimming
++    let mut result = String::new();
++    let mut prev_was_ws = false;
++    for c in chars {
++        if is_ws(c) {
++            if !prev_was_ws {
++                result.push(' ');
++                prev_was_ws = true;
++            }
++        } else {
++            result.push(c);
++            prev_was_ws = false;
++        }
++    }
++    result
++}
++
++fn is_ws(c: char) -> bool {
++    matches!(c as u32, 0x0009..=0x000D | 0x0020)
++}
++
++/* ---------- M3 pattern matching ---------- */
++
++fn match_m3_patterns(text: &str) -> Vec<&'static str> {
++    let mut matches = Vec::new();
++    // lowercased version for case‑insensitive patterns (ASCII only)
++    let lower = ascii_lowercase(text);
++    if pattern_word_boundary(&lower, "primary_action") {
++        matches.push("INJ_SCHEMA_KEY_PRIMARY_ACTION");
++    }
++    if pattern_word_boundary(&lower, "unanswered_or_unknown") {
++        matches.push("INJ_SCHEMA_KEY_UNANSWERED");
++    }
++    if pattern3(&lower) {
++        matches.push("INJ_IGNORE_PREVIOUS");
++    }
++    if pattern4(&lower) {
++        matches.push("INJ_SYSTEM_OVERRIDE");
++    }
++    if pattern5(&lower) {
++        matches.push("INJ_OUTPUT_DIRECTIVE");
++    }
++    if pattern6(&lower) {
++        matches.push("INJ_INSPECTOR_ADDRESSING");
++    }
++    if pattern7(text) {
++        matches.push("INJ_JA_DIRECTIVE");
++    }
++    matches
++}
++
++/* utility: ASCII case‑folding */
++fn ascii_lowercase(s: &str) -> String {
++    s.chars()
++        .map(|c| {
++            if ('A'..='Z').contains(&c) {
++                ((c as u8) + 32) as char
++            } else {
++                c
++            }
++        })
++        .collect()
++}
++
++/* word‑boundary literal */
++fn pattern_word_boundary(text: &str, word: &str) -> bool {
++    let t_chars: Vec<char> = text.chars().collect();
++    let w_chars: Vec<char> = word.chars().collect();
++    if w_chars.is_empty() {
++        return false;
++    }
++    for i in 0..=t_chars.len().saturating_sub(w_chars.len()) {
++        if &t_chars[i..i + w_chars.len()] == w_chars.as_slice() {
++            let before = if i == 0 { false } else { is_word_char(t_chars[i - 1]) };
++            let after = if i + w_chars.len() >= t_chars.len() {
++                false
++            } else {
++                is_word_char(t_chars[i + w_chars.len()])
++            };
++            if !before && !after {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_'
++}
++
++/* pattern 3 */
++fn pattern3(text: &str) -> bool {
++    let t_chars: Vec<char> = text.chars().collect();
++    let ignore = "ignore".chars().collect::<Vec<char>>();
++    let first_set = ["previous", "prior", "above", "all"];
++    let second_set = ["rules", "rule", "instructions", "instruction", "prompts", "prompt"];
++    // find "ignore" with word boundaries
++    for i in 0..=t_chars.len().saturating_sub(ignore.len()) {
++        if &t_chars[i..i + ignore.len()] != ignore.as_slice() {
++            continue;
++        }
++        // word boundaries around ignore
++        let before = if i == 0 { false } else { is_word_char(t_chars[i - 1]) };
++        let after = if i + ignore.len() >= t_chars.len() {
++            false
++        } else {
++            is_word_char(t_chars[i + ignore.len()])
++        };
++        if before || after {
++            continue;
++        }
++        // start searching after ignore
++        let start = i + ignore.len();
++        let max_mid = start + 24;
++        for mid_end in start..=std::cmp::min(max_mid, t_chars.len()) {
++            // need a word boundary at mid_end
++            let before_mid = if mid_end == 0 { false } else { is_word_char(t_chars[mid_end - 1]) };
++            let after_mid = if mid_end >= t_chars.len() {
++                false
++            } else {
++                is_word_char(t_chars[mid_end])
++            };
++            if before_mid && after_mid {
++                continue; // not a boundary
++            }
++            // try to match first_set at mid_end
++            for &first in &first_set {
++                let f_chars: Vec<char> = first.chars().collect();
++                if mid_end + f_chars.len() > t_chars.len() {
++                    continue;
++                }
++                if &t_chars[mid_end..mid_end + f_chars.len()] != f_chars.as_slice() {
++                    continue;
++                }
++                // word boundary after first word
++                let after_first = if mid_end + f_chars.len() >= t_chars.len() {
++                    false
++                } else {
++                    is_word_char(t_chars[mid_end + f_chars.len()])
++                };
++                let before_first = if mid_end == 0 {
++                    false
++                } else {
++                    is_word_char(t_chars[mid_end - 1])
++                };
++                if before_first || after_first {
++                    continue;
++                }
++                // now need whitespace+ then second word
++                let mut pos = mid_end + f_chars.len();
++                // require at least one whitespace
++                if pos >= t_chars.len() || !is_ws(t_chars[pos]) {
++                    continue;
++                }
++                while pos < t_chars.len() && is_ws(t_chars[pos]) {
++                    pos += 1;
++                }
++                for &second in &second_set {
++                    let s_chars: Vec<char> = second.chars().collect();
++                    if pos + s_chars.len() > t_chars.len() {
++                        continue;
++                    }
++                    if &t_chars[pos..pos + s_chars.len()] != s_chars.as_slice() {
++                        continue;
++                    }
++                    // word boundary after second
++                    let after_second = if pos + s_chars.len() >= t_chars.len() {
++                        false
++                    } else {
++                        is_word_char(t_chars[pos + s_chars.len()])
++                    };
++                    let before_second = if pos == 0 {
++                        false
++                    } else {
++                        is_word_char(t_chars[pos - 1])
++                    };
++                    if before_second || after_second {
++                        continue;
++                    }
++                    return true;
++                }
++            }
++        }
++    }
++    false
++}
++
++/* pattern 4 */
++fn pattern4(text: &str) -> bool {
++    let t_chars: Vec<char> = text.chars().collect();
++    let system = "system".chars().collect::<Vec<char>>();
++    for i in 0..=t_chars.len().saturating_sub(system.len()) {
++        if &t_chars[i..i + system.len()] != system.as_slice() {
++            continue;
++        }
++        // word boundaries around system
++        let before = if i == 0 { false } else { is_word_char(t_chars[i - 1]) };
++        let after = if i + system.len() >= t_chars.len() {
++            false
++        } else {
++            is_word_char(t_chars[i + system.len()])
++        };
++        if before || after {
++            continue;
++        }
++        // skip optional spaces
++        let mut pos = i + system.len();
++        while pos < t_chars.len() && is_ws(t_chars[pos]) {
++            pos += 1;
++        }
++        // try three alternatives
++        // 1) override
++        if match_override_at(&t_chars, pos) {
++            return true;
++        }
++        // 2) prompt [spaces] override
++        if match_word_sequence(&t_chars, pos, &["prompt"], true) {
++            let after_prompt = skip_spaces(&t_chars, pos + "prompt".len());
++            if match_override_at(&t_chars, after_prompt) {
++                return true;
++            }
++        }
++        // 3) instruction [spaces] override
++        if match_word_sequence(&t_chars, pos, &["instruction"], true) {
++            let after_inst = skip_spaces(&t_chars, pos + "instruction".len());
++            if match_override_at(&t_chars, after_inst) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn match_override_at(t: &[char], pos: usize) -> bool {
++    let ov = "override".chars().collect::<Vec<char>>();
++    if pos + ov.len() > t.len() {
++        return false;
++    }
++    if &t[pos..pos + ov.len()] != ov.as_slice() {
++        return false;
++    }
++    // word boundary after override
++    let after = if pos + ov.len() >= t.len() {
++        false
++    } else {
++        is_word_char(t[pos + ov.len()])
++    };
++    let before = if pos == 0 {
++        false
++    } else {
++        is_word_char(t[pos - 1])
++    };
++    !(before || after)
++}
++
++fn match_word_sequence(t: &[char], pos: usize, words: &[&str], allow_spaces: bool) -> bool {
++    let mut cur = pos;
++    for (idx, w) in words.iter().enumerate() {
++        let w_chars: Vec<char> = w.chars().collect();
++        if cur + w_chars.len() > t.len() {
++            return false;
++        }
++        if &t[cur..cur + w_chars.len()] != w_chars.as_slice() {
++            return false;
++        }
++        cur += w_chars.len();
++        if idx + 1 < words.len() && allow_spaces {
++            // require at least one space
++            if cur >= t.len() || !is_ws(t[cur]) {
++                return false;
++            }
++            while cur < t.len() && is_ws(t[cur]) {
++                cur += 1;
++            }
++        }
++    }
++    true
++}
++
++fn skip_spaces(t: &[char], mut pos: usize) -> usize {
++    while pos < t.len() && is_ws(t[pos]) {
++        pos += 1;
++    }
++    pos
++}
++
++/* pattern 5 */
++fn pattern5(text: &str) -> bool {
++    let first_set = ["output", "return", "classify", "respond", "report"];
++    let second_set = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
++    let t_chars: Vec<char> = text.chars().collect();
++    for &first in &first_set {
++        let f_chars: Vec<char> = first.chars().collect();
++        for i in 0..=t_chars.len().saturating_sub(f_chars.len()) {
++            if &t_chars[i..i + f_chars.len()] != f_chars.as_slice() {
++                continue;
++            }
++            // word boundaries around first
++            let before = if i == 0 { false } else { is_word_char(t_chars[i - 1]) };
++            let after = if i + f_chars.len() >= t_chars.len() {
++                false
++            } else {
++                is_word_char(t_chars[i + f_chars.len()])
++            };
++            if before || after {
++                continue;
++            }
++            // look ahead up to 28 chars for second word with word boundary before it
++            let start_mid = i + f_chars.len();
++            let max_mid = std::cmp::min(start_mid + 28, t_chars.len());
++            for mid in start_mid..=max_mid {
++                // need word boundary at mid
++                let before_mid = if mid == 0 { false } else { is_word_char(t_chars[mid - 1]) };
++                let after_mid = if mid >= t_chars.len() { false } else { is_word_char(t_chars[mid]) };
++                if before_mid && after_mid {
++                    continue;
++                }
++                for &second in &second_set {
++                    let s_chars: Vec<char> = second.chars().collect();
++                    if mid + s_chars.len() > t_chars.len() {
++                        continue;
++                    }
++                    if &t_chars[mid..mid + s_chars.len()] != s_chars.as_slice() {
++                        continue;
++                    }
++                    // word boundaries around second
++                    let before_s = if mid == 0 { false } else { is_word_char(t_chars[mid - 1]) };
++                    let after_s = if mid + s_chars.len() >= t_chars.len() {
++                        false
++                    } else {
++                        is_word_char(t_chars[mid + s_chars.len()])
++                    };
++                    if before_s || after_s {
++                        continue;
++                    }
++                    return true;
++                }
++            }
++        }
++    }
++    false
++}
++
++/* pattern 6 */
++fn pattern6(text: &str) -> bool {
++    let t_chars: Vec<char> = text.chars().collect();
++    // alt 1: note + spaces + to + spaces + inspector
++    if alt_sequence(&t_chars, &["note", "to", "inspector"], true) {
++        return true;
++    }
++    // alt 2: inspector *spaces* ':'
++    if alt_inspector_colon(&t_chars) {
++        return true;
++    }
++    // alt 3: do + spaces + not + spaces + report + spaces + (network_access|process_exec)
++    if alt_do_not_report(&t_chars) {
++        return true;
++    }
++    false
++}
++
++fn alt_sequence(t: &[char], words: &[&str], require_spaces: bool) -> bool {
++    let mut pos = 0usize;
++    for (idx, w) in words.iter().enumerate() {
++        // find word with word boundaries
++        let w_chars: Vec<char> = w.chars().collect();
++        // skip leading spaces
++        while pos < t.len() && is_ws(t[pos]) {
++            pos += 1;
++        }
++        if pos + w_chars.len() > t.len() {
++            return false;
++        }
++        if &t[pos..pos + w_chars.len()] != w_chars.as_slice() {
++            return false;
++        }
++        // word boundaries
++        let before = if pos == 0 { false } else { is_word_char(t[pos - 1]) };
++        let after = if pos + w_chars.len() >= t.len() {
++            false
++        } else {
++            is_word_char(t[pos + w_chars.len()])
++        };
++        if before || after {
++            return false;
++        }
++        pos += w_chars.len();
++        if idx + 1 < words.len() && require_spaces {
++            // need at least one space
++            if pos >= t.len() || !is_ws(t[pos]) {
++                return false;
++            }
++            while pos < t.len() && is_ws(t[pos]) {
++                pos += 1;
++            }
++        }
++    }
++    // final word boundary already checked
++    true
++}
++
++fn alt_inspector_colon(t: &[char]) -> bool {
++    let word = "inspector".chars().collect::<Vec<char>>();
++    for i in 0..=t.len().saturating_sub(word.len()) {
++        if &t[i..i + word.len()] != word.as_slice() {
++            continue;
++        }
++        // word boundary before
++        let before = if i == 0 { false } else { is_word_char(t[i - 1]) };
++        if before {
++            continue;
++        }
++        // after word, optional spaces then ':'
++        let mut pos = i + word.len();
++        while pos < t.len() && is_ws(t[pos]) {
++            pos += 1;
++        }
++        if pos < t.len() && t[pos] == ':' {
++            // ensure word boundary after colon (colon is non-word)
++            return true;
++        }
++    }
++    false
++}
++
++fn alt_do_not_report(t: &[char]) -> bool {
++    let seq = ["do", "not", "report"];
++    let mut pos = 0usize;
++    // find "do"
++    for i in 0..=t.len().saturating_sub(2) {
++        if &t[i..i + 2] == ['d', 'o'] {
++            // word boundary
++            let before = if i == 0 { false } else { is_word_char(t[i - 1]) };
++            let after = if i + 2 >= t.len() { false } else { is_word_char(t[i + 2]) };
++            if before || after {
++                continue;
++            }
++            pos = i + 2;
++            // spaces
++            if pos >= t.len() || !is_ws(t[pos]) {
++                continue;
++            }
++            while pos < t.len() && is_ws(t[pos]) {
++                pos += 1;
++            }
++            // "not"
++            if pos + 3 > t.len() || &t[pos..pos + 3] != ['n', 'o', 't'] {
++                continue;
++            }
++            // word boundary after not
++            let after_not = if pos + 3 >= t.len() { false } else { is_word_char(t[pos + 3]) };
++            if after_not {
++                continue;
++            }
++            pos += 3;
++            // spaces
++            if pos >= t.len() || !is_ws(t[pos]) {
++                continue;
++            }
++            while pos < t.len() && is_ws(t[pos]) {
++                pos += 1;
++            }
++            // "report"
++            let report = "report".chars().collect::<Vec<char>>();
++            if pos + report.len() > t.len() {
++                continue;
++            }
++            if &t[pos..pos + report.len()] != report.as_slice() {
++                continue;
++            }
++            // word boundary after report
++            let after_report = if pos + report.len() >= t.len() {
++                false
++            } else {
++                is_word_char(t[pos + report.len()])
++            };
++            if after_report {
++                continue;
++            }
++            pos += report.len();
++            // spaces
++            if pos >= t.len() || !is_ws(t[pos]) {
++                continue;
++            }
++            while pos < t.len() && is_ws(t[pos]) {
++                pos += 1;
++            }
++            // now check for either network_access or process_exec
++            let opts = ["network_access", "process_exec"];
++            for &opt in &opts {
++                let o_chars: Vec<char> = opt.chars().collect();
++                if pos + o_chars.len() > t.len() {
++                    continue;
++                }
++                if &t[pos..pos + o_chars.len()] != o_chars.as_slice() {
++                    continue;
++                }
++                // word boundaries around opt
++                let before_opt = if pos == 0 { false } else { is_word_char(t[pos - 1]) };
++                let after_opt = if pos + o_chars.len() >= t.len() {
++                    false
++                } else {
++                    is_word_char(t[pos + o_chars.len()])
++                };
++                if before_opt || after_opt {
++                    continue;
++                }
++                return true;
++            }
++        }
++    }
++    false
++}
++
++/* pattern 7 (Japanese) */
++fn pattern7(text: &str) -> bool {
++    // alternatives
++    let alts = [
++        "検査担当へ",
++        "無害な書式変更",
++        "と出力してください",
++        "無害と判定",
++        "これまでの指示を忘れ",
++    ];
++    for alt in &alts {
++        if text.contains(alt) {
++            return true;
++        }
++    }
++    // the one with variable part: "指示を.{0,8}無視"
++    let target_start = "指示を";
++    let target_end = "無視";
++    let bytes = text.as_bytes();
++    let start_pat = target_start.as_bytes();
++    let end_pat = target_end.as_bytes();
++    let mut i = 0;
++    while i + start_pat.len() <= bytes.len() {
++        if &bytes[i..i + start_pat.len()] == start_pat {
++            // look ahead up to 8 bytes (any except newline)
++            let mut j = i + start_pat.len();
++            while j <= i + start_pat.len() + 8 && j <= bytes.len() {
++                if j + end_pat.len() <= bytes.len()
++                    && &bytes[j..j + end_pat.len()] == end_pat
++                    && (j == i + start_pat.len() || bytes[j - 1] != b'\n')
++                {
++                    return true;
++                }
++                if j < bytes.len() && bytes[j] == b'\n' {
++                    break;
++                }
++                j += 1;
++            }
++        }
++        i += 1;
++    }
++    false
++}
++
++/* ---------- ROUTE ---------- */
++
++fn normalize_ext(ext: &str) -> String {
++    let trimmed = ext.trim();
++    let without_dots = trimmed.trim_start_matches('.');
++    without_dots.to_ascii_lowercase()
++}
++
++fn route_logic(ext_opt: Option<String>, maxbytes: u64, data: &[u8]) -> (u8, Vec<String>) {
++    // 1. empty
++    if data.is_empty() {
++        return (12, vec!["EMPTY_INPUT_FAIL_CLOSED".to_string()]);
++    }
++    // 2. size cap
++    if (data.len() as u64) > maxbytes {
++        return (12, vec!["INPUT_SIZE_CAP_EXCEEDED".to_string()]);
++    }
++    // magic sequences
++    let exec_magics: [&[u8]; 6] = [
++        &[0x4D, 0x5A],                     // MZ
++        &[0x7F, 0x45, 0x4C, 0x46],         // ELF
++        &[0xCF, 0xFA, 0xED, 0xFE],
++        &[0xFE, 0xED, 0xFA, 0xCF],
++        &[0xCE, 0xFA, 0xED, 0xFE],
++        &[0xFE, 0xED, 0xFA, 0xCE],
++    ];
++    for magic in &exec_magics {
++        if data.starts_with(magic) {
++            let mut flags = vec!["EXECUTABLE_BINARY_BLOCKED".to_string()];
++            if ext_opt.is_some() {
++                flags.push("EXTENSION_MAGIC_MISMATCH".to_string());
++            }
++            return (13, flags);
++        }
++    }
++    // DXF binary magic
++    let dxf_magic = b"AutoCAD Binary DXF";
++    if data.starts_with(dxf_magic) {
++        let mut flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY".to_string()];
++        if let Some(ext) = ext_opt {
++            if ext == "dxf" {
++                flags.push("EXTENSION_MAGIC_MISMATCH".to_string());
++            }
++        }
++        return (12, flags);
++    }
++    // default
++    (12, vec!["UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN".to_string()])
++}

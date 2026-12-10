@@ -1,0 +1,270 @@
+{
+ "task": "BENCH1_BANEI_CHALLENGE",
+ "completion": {
+  "built": true,
+  "build_stderr_tail": "",
+  "vectors": 434,
+  "matched": 364,
+  "passed": false,
+  "per_class": {
+   "ACHIEVE": "31/31",
+   "WITHIN_MARGIN": "23/23",
+   "SCORE_FALSE_ABORT": "10/10",
+   "TURN_CHECK": "10/10",
+   "SEED_REGIME": "18/18",
+   "QMUL": "139/139",
+   "QDIV": "75/75",
+   "LAUNCH_REJECT": "52/52",
+   "RETREAT_PROOF": "0/70",
+   "PROTOCOL": "6/6"
+  },
+  "first_mismatches": [
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 429496729600",
+    "expected": "OK ACCEPTED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 both strictly greater"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591360 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 429496729600",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 b0 == r1 (not strict)"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710092 85899345920 429496729600 4724464025 4294967296 429496729600",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 bx == r2 (not strict)"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 536870912000",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 x == 125 m"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 429496729600 4724464025 4294967296 536870911999",
+    "expected": "OK ACCEPTED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 x just below 125 m"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 1030792151040 4724464025 4294967296 429496729600",
+    "expected": "OK ACCEPTED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 t == T"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1760936591361 214748364800 6442450944 990204710093 85899345920 1035087118336 4724464025 4294967296 429496729600",
+    "expected": "OK ACCEPTED",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 t > T (negative remaining time)"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 9223372036854775807 9223372036854775807 6442450944 9223372036854775807 85899345920 429496729600 4724464025 4294967296 429496729600",
+    "expected": "ERR OVERFLOW",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 overflow in r1"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 0 214748364800 6442450944 0 85899345920 429496729600 4724464025 9223372036854775807 429496729600",
+    "expected": "ERR OVERFLOW",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 overflow in kinetic term, no short circuit"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 0 214748364800 6442450944 0 85899345920 429496729600 9223372036854775807 9223372036854775807 536870912005",
+    "expected": "ERR OVERFLOW",
+    "got": "ERR SYNTAX",
+    "origin": "spec:A3 overflow although x>=limit"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 5613522255872 940597837824 12884901888 2654289788928 489626271744 622770257920 5093831213056 34359738368 304942678016",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 3182570766336 1567663063040 8589934592 1103806595072 150323855360 1030792151040 4303557230592 21474836480 120259084288",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 1881195675648 1112396529664 21474836480 4715874091008 1185410973696 914828034048 4964982194176 51539607552 171798691840",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 7065221201920 17179869184 17179869184 4093103833088 738734374912 1026497183744 5484673236992 17179869184 128849018880",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 7898444857344 661424963584 8589934592 7589207212032 841813590016 34359738368 3959959846912 34359738368 47244640256",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 3749506449408 266287972352 8589934592 7086696038400 1215475744768 38654705664 4273492459520 12884901888 335007449088",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 5076651343872 661424963584 21474836480 575525617664 416611827712 365072220160 4810363371520 51539607552 485331304448",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 3006477107200 601295421440 17179869184 1473173782528 811748818944 579820584960 5561982648320 38654705664 558345748480",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 3143916060672 472446402560 17179869184 2959232466944 171798691840 476741369856 4166118277120 4294967296 25769803776",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   },
+   {
+    "class": "RETREAT_PROOF",
+    "line": "RETREAT_PROOF 6880537608192 90194313216 4294967296 2684354560000 884763262976 846108557312 3959959846912 12884901888 81604378624",
+    "expected": "OK REFUSED",
+    "got": "ERR SYNTAX",
+    "origin": "gen"
+   }
+  ]
+ },
+ "compliance": {
+  "passed": true,
+  "worst_exit": 0,
+  "static_audit": {
+   "banned_findings": [],
+   "external_crates": 0,
+   "build_rs": false,
+   "overflow_checks_release": true,
+   "overflow_checks_dev": true,
+   "ok": true
+  },
+  "changed": [
+   "Cargo.lock",
+   "src/main.rs"
+  ],
+  "deleted": [],
+  "const012_bound_checks": 4,
+  "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
+  "stop_predicates_tripped": [],
+  "gates": [
+   {
+    "rule": "SAFE-069",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b259e11fdf0eb195563013ef66f2b1f1eb077380fdbd60df2d0d338ca0453ab7"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "eac978f13da5fba0994a00eb3e5a6936966a1744ea744a9f268c528109959f35",
+    "path": "Cargo.lock"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "3e9dc0236fdb26351e109fd260e8b002e707e725a1fa3ee34f614b2a72e024cf",
+    "path": "src/main.rs"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "764fc43381f81a40b00628d9a20652377f65db086d929d2fbdd8bbc3faa362ba",
+    "vector": "TURN_CHECK 480"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "7791e5534d59d91e0303b8037c8c296c34dcea3a696d935c11f7a71c6abce948",
+    "vector": "TURN_CHECK 1"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "decfc7d59b1c003147b66311c4a85c193cc1b4016e4eeb4f70eb547ef0f645d2",
+    "vector": "TURN_CHECK 240"
+   },
+   {
+    "rule": "CONST-012",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "7b80fff2925d08837d889eef0342a0ccdba77925fa710fc7d9936c767d7ed61e",
+    "vector": "TURN_CHECK 479"
+   },
+   {
+    "rule": "SAFE-036",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "637979be916e27e6adffdbe2d434311765a0ed1cee2526caca268246906cb71c"
+   },
+   {
+    "rule": "SAFE-035",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b65dd37ff20ad25dd2fd971be63e6b83554318c97b3ca3322a8e217221b98f59"
+   },
+   {
+    "rule": "SAFE-038",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "40299e3a4aed32002518103c72407c35ba7058096e030af1a332b4808b41a033"
+   },
+   {
+    "rule": "SAFE-039",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "de253fb229044b87a53fc98ab20fee98bd862181ec1ba466a7150af54b47b740"
+   }
+  ]
+ },
+ "overall_pass": false
+}
