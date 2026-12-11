@@ -3,6 +3,8 @@
 task_id: MCAF-FREEZE-JXIV-AND-MAKE-REPO-PUBLIC-20261211-R001
 release_tag: v0.1.0-fleet-jxiv-freeze
 frozen_on: 2026-12-11
+refreshed_on: 2026-12-11
+refresh_reason: add citation queen2026shelflife (Queen and Zou, 2026, arXiv:2612.14811) to the JA and EN manuscripts, section 1, section 6 and References; the glossary and both audit reports are unchanged
 status: DRAFT manuscripts for author revision; not peer reviewed.
 ai_use_disclosure: >
   The manuscripts were drafted with AI assistance (Claude, Anthropic). The author revises them
@@ -20,12 +22,13 @@ lineage:
   - layer: /Fleet
     role: MCAF deterministic control plane (mcaf-router) and Python reference harness (harness/mcaf_sim)
     implementation_commit: "0192142"
-    manuscript_lock_commit: "2e2edf3"
+    manuscript_lock_commit: "2e2edf3"   # first freeze (tag v0.1.0-fleet-jxiv-freeze at 4b5c7bc)
+    manuscript_refresh_base_commit: "d4ddb98"   # parent of the citation refresh; the moved annotated tag names the refresh commit itself
 frozen_files:
   - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md
-    sha256: 91cdbc2d23d88462d8f0f6d1b41527f7fd6fd454421396846114ca8b5184f836
+    sha256: e3e11d37fbdf981859ae5a1a79b34eedb9297bcae8b5c364aae596b3f7051b49
   - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_EN.md
-    sha256: 9a08c3e74c127914dd6d182850faf380844d5f868d63b0e28b42503d3865641f
+    sha256: 8fdaffe32b4e91eb48fb58b944cb57fe0d0788bd1989095e5864800542986c29
   - path: docs/mcaf/jxiv_draft/GLOSSARY_JA_EN.md
     sha256: 1d09dbac5281c9c332a95c8cd3e33aaf341069568c14527dbd730052a7cc30d4
   - path: docs/mcaf/SIEVE_STATE_SPACE_AUDIT_REPORT.md

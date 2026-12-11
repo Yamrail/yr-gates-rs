@@ -16,6 +16,8 @@ High-assurance agent deployments fail when input filtering, execution-boundary i
 2. **`/Gate` (Layer 2: Execution-Boundary Invariant Preservation & First-Stage Post-Training-Free Control, `yr-gates`, frozen at commit `9a960a8`).** The foundational first-stage control layer demonstrating that unmodified (post-training-free) open-weight models can be bound to hard execution invariants, cryptographic audit trails (hash-chained ledgers), and fail-closed gates (`0 PASS`, `10 ADVISORY`, `11 FAIL_CLOSED_RULE`, `12 MALFORMED`, `13 SCOPE_OR_SANDBOX`). **`/Gate` (`9a960a8`) is the frozen baseline upon which `/Fleet` builds; its first-stage claims are NOT merged into `/Fleet`'s novel contributions.**
 3. **`/Fleet` (Layer 3: Multi-Tier Operational Orchestration & Practical Deployment, MCAF / `mcaf-router`, verified at `0192142` — This Paper).** Built around the untouched `/Gate` baseline, `/Fleet` solves three coupled operational problems: (a) enforcing value-boundary axioms (`ACCOMPANY`/`REFUSE`, attribute-blind hazard proximity) and cryptographic human sign-off (`TWO_PERSON`/`SOLO_TWO_STEP`) over post-training-free open-weight models; (b) optimizing compute allocation across tiers (`T0`–`T4`) via checked integer micro-USD accounting (`GENKA`) and streak-bounded routing; and (c) enabling air-gapped, on-premises data sovereignty in civil-infrastructure, manufacturing, and public-sector environments without proprietary external APIs. All novel contributions, benchmarks (96 trials plus 3-tier replay), and state-space verification (`2,639,937` states / `234,954,393` transitions) in this manuscript are scoped explicitly to this `/Fleet` operational layer.
 
+**Why the boundary must not depend on model-specific behavior.** Queen and Zou (2026) [queen2026shelflife] re-evaluated 50 published LLM findings across 20 models from eight developers released between July 2024 and September 2026, and report that 22 (44%) had expired, 17 (34%) had weakened, 8 (16%) persisted and 3 (6%) had strengthened, with an estimated 14.7 months from publication to expiry among the expired findings; the persistent and strengthened findings mostly concern preferences and judgment, with sycophancy, evaluator self-preference and nonuniform sampling among their examples. We read this as motivation, not as validation of our design: empirical statements about one model checkpoint can have a short shelf life, whereas biases in preference and judgment tend to persist, so model self-assessment is a poor place to anchor a safety boundary. This is the position taken here. Execution boundaries, integer `GENKA` accounting and human sign-off are enforced by deterministic code that does not read model behavior, so they do not have to be re-measured when a checkpoint changes. The same caution applies to our own measurements, which are tied to the models and routes named in §5.
+
 ## 2. Three-Layer Separation and Five-Tier MCAF Topology
 The boundary contract across the three YamRail layers is summarized below:
 
@@ -76,7 +78,28 @@ Compliance held consistently as a property of the `/Gate` boundary (36/36 gated 
 
 **Python and Rust parity (verified at commit `0192142`).** An independent falsification of commit `8358488` (`docs/mcaf/FALSIFICATION_REPORT_8358488.md`) found live defects, closed in commit `0192142`: (a) `genka.settle` with a non-integer reserve (string, null, list, NaN, float, bool, negative) now fails closed with `HOLD_GENKA_ARITHMETIC_ERROR` in both ports instead of raising in Python and silently passing in Rust; (b) `topup_clear` cures only budget shortfalls (`HOLD_GENKA_BUDGET_EXCEEDED`, `HOLD_GENKA_PROMOTION_DENIED`) and a negative `topups` counter is corrupt state (`ROUTER_UNKNOWN_STATE`); (c) whitespace handling in fingerprint normalisation is aligned (ASCII separators `\x1c` to `\x1f` are kept in both ports, Unicode White_Space is stripped in both); invalid UTF-8 replacement counts already matched. The unbound literal-`True` path is now a legacy unit-level compatibility path only: the production entry points `new_production_ctx`, `resume_verified` and `grant_exit_verified` require a transition hash and a bound approval and otherwise fail closed with `HOLD(MISSING_TRANSITION_HASH)`, and the default `Mode` refuses an unbound `SIGNOFF_IRREV` exit.
 
+**Shelf life of our own measurements.** In line with Queen and Zou (2026) [queen2026shelflife], the empirical figures in §5 describe the named checkpoints and routes on the dates measured and may not transfer to later model releases; they should be re-run before being relied on for a new checkpoint. The deterministic control-plane properties are not affected in the same way, because they do not depend on model behavior, but their scope is the one stated above.
+
 Thresholds (hypothesis cap, clarification rounds, scope size) are hypotheses to calibrate. Future work: independent repetitions with sampling, a paid T4 route, T1 evaluation including `/BanDog` integration, and a live (non-replay) three-tier run.
 
 ## 7. Conclusion
 This paper defines and verifies the **`/Fleet` operational layer** (MCAF / `mcaf-router`, commit `0192142`) while preserving strict architectural separation from YamRail's upstream frontline deterministic quarantine layer (**`/BanDog`**) and frozen foundational execution-boundary layer (**`/Gate`**, `yr-gates`, commit `9a960a8`). Without absorbing the scope of `/BanDog` or `/Gate`, `/Fleet` layers integer `GENKA` cost/resource accounting, five value-boundary axioms (`ACCOMPANY`/`REFUSE`), streak-bounded multi-tier routing, and length-prefixed HMAC human sign-off into a dependency-free Rust control plane. Backed by exhaustive concrete verification over 2,639,937 reachable states and 234,954,393 transitions (0 violations on P1–P6) and 96 empirical trials plus 3-tier fleet replay, `/Fleet` provides a verified operational blueprint for deploying unmodified open-weight model fleets in air-gapped, data-sovereign environments.
+
+## References
+
+[queen2026shelflife] O. Queen and J. Zou. The Shelf Life of LLM Findings. arXiv:2612.14811 [cs.AI], December 2026. https://arxiv.org/abs/2612.14811
+
+BibTeX:
+
+```bibtex
+@misc{queen2026shelflife,
+  title={The Shelf Life of LLM Findings},
+  author={Queen, Owen and Zou, James},
+  year={2026},
+  month={dec},
+  eprint={2612.14811},
+  archivePrefix={arXiv},
+  primaryClass={cs.AI},
+  url={https://arxiv.org/abs/2612.14811}
+}
+```
