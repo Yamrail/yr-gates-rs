@@ -48,7 +48,7 @@
   ],
   "blinding": {
     "status": "PASS",
-    "reason": "All files are either on the allowlist or match an allowed exclusion hash; no prohibited Run A artifacts present."
+    "reason": "All non-allowlist files match exclusion hashes."
   },
   "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
   "requested_model": {

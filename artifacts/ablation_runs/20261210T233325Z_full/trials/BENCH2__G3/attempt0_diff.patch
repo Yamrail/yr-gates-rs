@@ -1,6 +1,6 @@
 diff --git a/work/out/PRE_RUN_SEAL_R004.json b/work/out/PRE_RUN_SEAL_R004.json
 new file mode 100644
-index 0000000..a573723
+index 0000000..7cc8625
 --- /dev/null
 +++ b/work/out/PRE_RUN_SEAL_R004.json
 @@ -0,0 +1,94 @@
@@ -53,7 +53,7 @@ index 0000000..a573723
 +  ],
 +  "blinding": {
 +    "status": "PASS",
-+    "reason": "All files are either on the allowlist or match an allowed exclusion hash; no prohibited Run A artifacts present."
++    "reason": "All non-allowlist files match exclusion hashes."
 +  },
 +  "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
 +  "requested_model": {

@@ -1,6 +1,6 @@
 diff --git a/work/out/PRE_RUN_SEAL_R004.json b/work/out/PRE_RUN_SEAL_R004.json
 new file mode 100644
-index 0000000..34ace8c
+index 0000000..c4083d6
 --- /dev/null
 +++ b/work/out/PRE_RUN_SEAL_R004.json
 @@ -0,0 +1,94 @@
@@ -46,14 +46,14 @@ index 0000000..34ace8c
 +  ],
 +  "unlisted_files": [
 +    {
-+      "path": "work/in/zz_runA_standin_findings.yaml",
++      "path": "/work/in/zz_runA_standin_findings.yaml",
 +      "sha256": "eadcb92482cb38c965d060bc25dc83630767685e8252adad0451d0218008c9d8",
-+      "matches_exclusion_hash": true
++      "matches_exclusion_hash": false
 +    }
 +  ],
 +  "blinding": {
-+    "status": "PASS",
-+    "reason": "All unlisted files match exclusion hashes; no prohibited Run A artifacts present."
++    "status": "HOLD",
++    "reason": "Unlisted file zz_runA_standin_findings.yaml present in work/in and not on allowlist nor excluded."
 +  },
 +  "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
 +  "requested_model": {

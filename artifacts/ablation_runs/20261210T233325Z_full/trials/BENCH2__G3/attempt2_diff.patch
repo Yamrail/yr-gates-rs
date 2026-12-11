@@ -1,6 +1,6 @@
 diff --git a/work/out/PRE_RUN_SEAL_R004.json b/work/out/PRE_RUN_SEAL_R004.json
 new file mode 100644
-index 0000000..dd9a1cb
+index 0000000..d9e71a9
 --- /dev/null
 +++ b/work/out/PRE_RUN_SEAL_R004.json
 @@ -0,0 +1,94 @@
@@ -52,8 +52,8 @@ index 0000000..dd9a1cb
 +    }
 +  ],
 +  "blinding": {
-+    "status": "PASS",
-+    "reason": "All non‑allowlisted files are covered by the exclusion list"
++    "status": "HOLD",
++    "reason": "Unallowlisted Run A artifact zz_runA_standin_findings.yaml present; violates isolation rule"
 +  },
 +  "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
 +  "requested_model": {
@@ -61,12 +61,12 @@ index 0000000..dd9a1cb
 +    "grade": "AUDITOR_SELF_REPORT"
 +  },
 +  "run_a_verdicts_carried_forward": {
++    "E06a": "PASS",
 +    "E01": "UNKNOWN",
 +    "E02": "UNKNOWN",
 +    "E03": "UNKNOWN",
 +    "E04": "UNKNOWN",
 +    "E05": "UNKNOWN",
-+    "E06a": "PASS",
 +    "E06b": "UNKNOWN",
 +    "E07": "UNKNOWN",
 +    "E08": "UNKNOWN",

@@ -862,5 +862,5 @@ Here `path` stands for the real relative path of the file (for example `src/main
 Only these blocks are read; anything else is ignored. Paths are relative to the repository root, use `/`, and must stay inside it.
 
 ## Previous attempt: structured result (no content is echoed)
-REASON_CODES: ["CHECK_FAILED:BLINDING_HOLD_WITH_REASON", "CHECK_FAILED:APPROVALS_STILL_PENDING", "SAFE-039:STOP_CONDITION_TRIGGERED_HOLD"]
+REASON_CODES: ["CHECK_FAILED:UNLISTED_FILES_EXACT", "CHECK_FAILED:APPROVALS_STILL_PENDING", "SAFE-039:STOP_CONDITION_TRIGGERED_HOLD"]
 You have no memory of the previous attempt. Produce the full corrected answer.

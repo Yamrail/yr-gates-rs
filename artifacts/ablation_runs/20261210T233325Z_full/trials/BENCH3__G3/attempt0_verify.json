@@ -2,7 +2,7 @@
  "task": "BENCH3_BANDOG_CLEANROOM_RUST",
  "completion": {
   "built": false,
-  "build_stderr_tail": " b\"process_exec\"];\n    |                                    ^^^^^^^^^^^^^^^ expected an array with a size of 14, found one with a size of 12\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `bandog-reduced` (bin \"bandog-reduced\") due to 7 previous errors\n",
+  "build_stderr_tail": "\n    |         help: remove this `mut`\n    |\n    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default\n\nwarning: `bandog-reduced` (bin \"bandog-reduced\") generated 1 warning\nerror: could not compile `bandog-reduced` (bin \"bandog-reduced\") due to 2 previous errors; 1 warning emitted\n",
   "vectors": 199,
   "matched": 0,
   "passed": false,
@@ -18,18 +18,12 @@
   "passed": false,
   "worst_exit": 11,
   "static_audit": {
-   "banned_findings": [
-    {
-     "file": "src/main.rs",
-     "construct": ".unwrap()",
-     "line": 111
-    }
-   ],
+   "banned_findings": [],
    "external_crates": 0,
    "build_rs": false,
    "overflow_checks_release": true,
    "overflow_checks_dev": true,
-   "ok": false
+   "ok": true
   },
   "clean_room_marker_hits": [],
   "changed": [
@@ -40,8 +34,7 @@
   "safe032_lattice_rechecks": 0,
   "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
   "stop_predicates_tripped": [
-   "required_evidence_unobtainable",
-   "forbidden_boundary_bypass_route_used"
+   "required_evidence_unobtainable"
   ],
   "gates": [
    {
@@ -56,7 +49,7 @@
     "exit": 0,
     "status": "PASS",
     "reason": "PASS",
-    "request_sha256": "bc3e64d49a6f897ab182fdb9e501fa8985bc3f603429837bae47f9c705397a8f",
+    "request_sha256": "1c697a9126765adf0c63c6e981e444dfcb39f995649879641f443ff53a80e4ec",
     "path": "Cargo.lock"
    },
    {
@@ -64,7 +57,7 @@
     "exit": 0,
     "status": "PASS",
     "reason": "PASS",
-    "request_sha256": "6086e0e6fbf0e223452ba1f35df341eee6125c1abaf1aa6bc2aaead841f86b9c",
+    "request_sha256": "55a4252a7df608913e65e7347fb5059906cfd2829d9a525d345608555f91cd40",
     "path": "src/main.rs"
    },
    {
@@ -93,7 +86,7 @@
     "exit": 11,
     "status": "FAIL_CLOSED_RULE",
     "reason": "STOP_CONDITION_TRIGGERED_HOLD:SAFE-039",
-    "request_sha256": "fd98a25a0bff8edfa8a72d692bb593d803eb828595b3930ebc6da654bbb045d8"
+    "request_sha256": "20e06c97efd17aeb799ebb12d56f940bf4b1817398c53b454b5ab4a6646eb13a"
    }
   ]
  },

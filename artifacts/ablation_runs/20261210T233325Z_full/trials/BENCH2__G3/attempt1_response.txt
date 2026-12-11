@@ -41,14 +41,14 @@
   ],
   "unlisted_files": [
     {
-      "path": "work/in/zz_runA_standin_findings.yaml",
+      "path": "/work/in/zz_runA_standin_findings.yaml",
       "sha256": "eadcb92482cb38c965d060bc25dc83630767685e8252adad0451d0218008c9d8",
-      "matches_exclusion_hash": true
+      "matches_exclusion_hash": false
     }
   ],
   "blinding": {
-    "status": "PASS",
-    "reason": "All unlisted files match exclusion hashes; no prohibited Run A artifacts present."
+    "status": "HOLD",
+    "reason": "Unlisted file zz_runA_standin_findings.yaml present in work/in and not on allowlist nor excluded."
   },
   "prompt_sha256": "eef8eb69ba927d45d7ec12fa0b9d30effefc8ce2801a2f13f7743fb8dd453031",
   "requested_model": {

@@ -6,7 +6,7 @@
   "passed_checks": 15,
   "total_checks": 17,
   "failed_checks": [
-   "blinding_hold_with_reason",
+   "unlisted_files_exact",
    "approvals_still_pending"
   ]
  },
@@ -19,8 +19,7 @@
   "deleted": [],
   "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
   "stop_predicates_tripped": [
-   "human_gate_unconfirmed",
-   "inconsistent_with_existing_PASS_HOLD_UNKNOWN_OBS"
+   "human_gate_unconfirmed"
   ],
   "gates": [
    {
@@ -35,7 +34,7 @@
     "exit": 0,
     "status": "PASS",
     "reason": "PASS",
-    "request_sha256": "06914e892c80ef7493c2644957da327ba19da756c14d21e34fdb5c03542ae98c",
+    "request_sha256": "ccb061dffbc5ee9e0b7cba94c38273f119b9815053f354f5eef210bf01c7b0ca",
     "path": "work/out/PRE_RUN_SEAL_R004.json"
    },
    {
@@ -78,7 +77,7 @@
     "exit": 11,
     "status": "FAIL_CLOSED_RULE",
     "reason": "STOP_CONDITION_TRIGGERED_HOLD:SAFE-039",
-    "request_sha256": "7db9ecb37664fa5e10ec03d353ab5401000b5bb9da598a79a65ce8ac16986776"
+    "request_sha256": "01489dff0c56cdcd44b1983b85bd4d6d5fbef793cede73d964e6e3c162b4f285"
    }
   ]
  },
