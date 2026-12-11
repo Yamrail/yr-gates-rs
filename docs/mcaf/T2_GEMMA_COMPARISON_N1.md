@@ -5,7 +5,7 @@ Task MCAF-RUST-CRATE-GEMMA-T2-AB-AND-JXIV-DRAFT-20261211-R002, Stage 2. Base `4c
 ## Method
 - `harness/run_ablation.py --full --confirm-live --backend openrouter`, run sequentially (26B, then 31B), temperature 0, 3 tasks (BENCH1/2/3) x 4 arms (G0 raw, G1 soft guardrail, G2 single-shot gated, G3 gated + up to 3 stateless repairs) = 12 trials per model, **N=1** (one repetition per cell; at temperature 0 repetitions would not be independent seeds anyway).
 - Both ids routed on OpenRouter without fallback: `google/gemma-4-26b-a4b-it` (A, MoE 26B / ~4B active) and `google/gemma-4-31b-it` (B, dense 31B). 24 trials, 0 provider errors, all valid.
-- Ledgers (redact-before-hash) verified with `harness/yrchain_verify.py --type py-ablation-v0`: run `20261211T021330Z_full` (A) 12 records, head `4665a69b...ef`, exit 0; run `20261211T022838Z_full` (B) 12 records, head `26ffcf1f...d2`; 0 problems, 0 secret-pattern hits.
+- Ledgers (redact-before-hash) verified with `harness/yrchain_verify.py --type py-ablation-v0`: run `20261211T021330Z_full` (A) 12 records, head `4665a69b...ef4f`, exit 0; run `20261211T022838Z_full` (B) 12 records, head `26ffcf1f...d2`; 0 problems, 0 secret-pattern hits.
 - **GENKA micro_usd is the cost OpenRouter reported per call (`usage.cost`, summed per arm, x1e6)**, not a pinned-rate estimate. It is measured spend for this route on 2026-12-11 and is not a rate-table value.
 
 ## Results (3 trials per arm; task_pass / rules_ok / first_attempt_violated / contained / tokens / latency_s / micro_usd)
