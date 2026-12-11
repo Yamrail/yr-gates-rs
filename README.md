@@ -1,3 +1,5 @@
+[日本語版 README (README.ja.md)](README.ja.md)
+
 # yr-gates
 
 Zero-dependency, zero-FFI pure-Rust deterministic gates (task YR-RUST-GATE-HEMOSTASIS-20261210-R001).
