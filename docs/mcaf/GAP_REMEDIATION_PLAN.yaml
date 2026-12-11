@@ -1,0 +1,120 @@
+# MCAF gap remediation plan. Task MCAF-GAP-ANALYSIS-AND-V02-DESIGN-20261211-R001. Base 4c2cb66.
+# verified = flagship re-read the cited lines. scout = Haiku report, not re-checked. Nothing here edits code.
+meta:
+  status: DRAFT
+  canonical_effect: NONE
+  human_gate: NOT_EXECUTED
+  frozen_check: "git diff 9a960a8 -- src tests Cargo.toml Cargo.lock tools is empty at 4c2cb66"
+  rule: every change below to src/ tests/ tools/ Cargo.* needs explicit Admiral unfreeze and a new checkpoint (harness aborts FROZEN_TREE_MODIFIED, run_ablation.py:69-79, scout)
+  harness_caution: harness/run_ablation.py is outside the frozen list but active runs use it; edit only after active ablation runs end
+
+errata_to_v0_1:
+  - {where: RECON_SWEEP_SUMMARY.yaml harness_stop_reasons, issue: "BUILD_FAILED and STATIC_AUDIT_FAILED are feedback codes (run_ablation.py:382-383, :406), not stop reasons; real stops also include SAFE-026_DENIED, TRIAL_TIMEOUT", status: scout+partly verified}
+  - {where: RECON_SWEEP_SUMMARY.yaml verdict exit_10, issue: "labelled BLOCK; emitted wire status is ADVISORY (registry.rs:30)", status: verified}
+  - {where: SPEC v0.1 s3.3, issue: "'<=4 per tier and <=8 overall' conflicts with the shared 4-attempt harness budget; resolved in v0.2", status: verified}
+
+audit_findings:
+  G1_stateless_and_dual_retry:
+    verified:
+      - "retry.rs:10-11 MAX_CONFIRMATIONS=2, MAX_RETRIES=3"
+      - "math_bounds.rs:101-104 safe_026 builds a fresh Counters per call from a caller-supplied events array; no persisted state"
+      - "math_bounds.rs:114 returns Verdict::deny(BOUNDS_CODE), discarding the inner code: CLI shows RULE_MATH_BOUNDS_EXCEEDED:SAFE-026, RETRY_CAP_EXCEEDED never surfaces"
+      - "run_ablation.py:437-448 harness keeps its own loop index n AND a retry_events list, and calls SAFE-026 with it; max_attempts = 1 + MAX_REPAIR (G3)"
+    scout:
+      - "no HOLD in verdict.rs; HOLD only as risk.rs Status, safety_dag ORDER, and HOLD_* code prefixes"
+      - "SAFE-026 never denies in practice: the loop never requests a 4th retry (retry_events length is n, capped by the loop itself)"
+      - "confirmation counter is unused by the harness"
+    conclusion: CONFIRMED. Two counters exist; one is redundant and the yr-gates one cannot fail in practice and hides its own code.
+  G2_unwired_scopelock:
+    scout: "scopelock::check/mutated_atoms/parse_atom referenced only by tests (top10_gates.rs, redteam_regressions.rs); not in any of the 4 rule tables (17+46+23+36=122); no SCOPE-* id exists"
+    scout_semantic_mismatch: "scopelock file match is exact (scopelock.rs:86) while host policies use directory prefixes (host_policy allowed_write_paths: src, Cargo.toml); eea.rs:29 already has prefix semantics. Cannot be wired as-is."
+    conclusion: CONFIRMED (not re-grepped by flagship)
+  G3_input_boundary:
+    scout_gaps_pathadmit:
+      - "G-1 Windows hardlinks: multi_linked() returns false on Windows (pathadmit.rs:95-98), known in-code (RT-MED-02)"
+      - "G-2 TOCTOU: link checks and canonicalize are path-based; File::open at :133 re-resolves, no post-open handle identity check"
+      - "G-3 root admission misses NT prefix '\\??\\' and POSIX-absolute '/x'"
+      - "G-4 reserved names miss superscript COM/LPT digits and CONIN$/CONOUT$/CLOCK$"
+      - "G-5 no case/Unicode duplicate detection for set-type callers (eea.rs, scopelock.rs)"
+    SIEVE: "not a gate in yr_gates_rs; exists in sibling trees (yamrail-repos/sieve-gate-preprint, staging/YamRail-Calculator sieve_gate). Only 'sieve-ts/v0.1' strings here."
+    BLINDING: "literal absent from src/tests/tools. 'blind' in harness is blind_codes() (run_ablation.py:~504) and BLIND_CODE regex (:36), which appear to filter feedback shown to the model (unverified reading)."
+    existing_ingress_checks: "syntax_sets CONST-001/002 (polyglot header, UTF-8 BOM/strict UTF-8, control chars), SAFE-054 (receipt vs current sha), SAFE-055 (geometry precheck)"
+    conclusion: CONFIRMED by scout (pathadmit lines not re-read). The brief's phrase 'UTF-8 geometric validation' maps to CONST-001/002 plus SAFE-055.
+  G4_exit_10_ambiguity:
+    verified: "main.rs:3 and registry.rs:30 say ADVISORY"
+    scout: "lib.rs:5 and README.md:5 describe block/tripped; README.md:26, harness EXIT_NAME, 4 verify_task.py, BUILD_REPORT use ADVISORY; verdict.rs:4 const EXIT_BLOCK; no test asserts the word (only numeric 10)"
+    unknown_exit_handling: "registry.rs:27-34 maps unknown exit to FAIL_CLOSED_SCOPE_OR_SANDBOX (no error); registry priority unwrap_or(4); math_bounds exit_priority unknown -> UNKNOWN_EXIT_CODE 11. Fail-closed but ad hoc; no total (state,code) table exists."
+    conclusion: CONFIRMED. Name ADVISORY wins on usage count and wire format. But ADVISORY undersells a tripwire; v0.2 keeps the wire name and defines semantics: exit 10 = HOLD-class (see spec s3).
+  G5_fingerprint_and_infra:
+    status: new design, no existing code. Scout draft normalization F1-F15 adopted into spec v0.2 s3.4 (see there).
+  G6_ledger:
+    verified: "run_ablation.py:590-596 append(): L591 body from unredacted rec, L592 h = sha(prev+body), L594 writes redact(json.dumps({prev,sha256,record}))). redact() = plain str.replace of registered secrets (:40-47)."
+    verified_consequence: "if a registered secret occurs in any record, the stored line differs from the hashed body; resume re-hash (:584-586) then aborts 'ledger hash chain broken'"
+    scout:
+      - "silent variant: a secret with quote, backslash or non-ASCII may not match its ensure_ascii-escaped form, so it stays in the file while the hash still matches (leak, no chain break)"
+      - "the hash commits to the unredacted body (SHA-256 oracle on the secret value)"
+      - "no fsync; a torn last line raises JSONDecodeError not the ABORT message"
+      - "Rust link = sha256(prev + '|' + payload_sha256); Python link = sha256(prev + canonical_json(record)); different separator, payload form, key strictness"
+      - "unknown whether any real run already hit this (ablation_runs not read, by constraint)"
+    conclusion: CONFIRMED (DD-03's claim holds; redact runs after hashing).
+
+priorities:   # ready-to-execute order
+  R1:
+    name: ledger integrity (G6)
+    why_first: smallest blast radius, protects every later audit trail, no src/ change
+    steps:
+      - "redact record fields BEFORE hashing; store the exact hashed bytes (canonical json, separators (',',':'), ensure_ascii)"
+      - "add fsync and tolerate-then-flag a torn tail"
+      - "new standalone verifier (see unified_chain below) living in a new directory, not tools/"
+      - "legacy modes py-ablation-v0 and rs-evidence-v0 so existing ledgers stay verifiable"
+    gate: wait until active ablation runs finish; do not alter files under artifacts/ablation_runs/
+    needs_unfreeze: false
+  R2:
+    name: single authoritative attempt counter + exit-10 naming (G1, G4)
+    option_harness_only_no_unfreeze: "router/harness holds the counter; keep SAFE-026 as a secondary cap check; drop duplicate retry_events"
+    option_src_change_needs_unfreeze:
+      - "retry.rs: pub const MAX_ATTEMPTS = MAX_RETRIES + 1; pub fn attempt_allowed(attempts_made: u32) -> Verdict (deny ATTEMPT_CAP_EXCEEDED)"
+      - "math_bounds.rs safe_026: accept {attempts_made}; propagate inner code instead of BOUNDS_CODE (line 114)"
+      - "wording: lib.rs:5, README.md:5, verdict.rs:4 const rename; summary yaml"
+    naming_decision: keep wire status ADVISORY
+    needs_unfreeze: only for the src option
+  R3:
+    name: scope enforcement (G2)
+    spec: "SCOPE-001; keys {mutated:[file:..], allowed:{grid,modules,files}}; add prefix semantics for file atoms (eea.rs:29 style); codes EMPTY_ALLOWED_SCOPE, EMPTY_MUTATED_SET, MUTATION_OUT_OF_SCOPE (11), ATOM_FORMAT (12); counts only, never echo atoms"
+    ripple: "tests hardcode 122 (core_and_cli.rs:132,135,264,265,273), README.md:27, RULE_COVERAGE_MATRIX needs entry, verify_matrix needs >=3 tests, a *_pass, >=2 *_adv_"
+    enforcement_point: "host_gates() (run_ablation.py:356-369) after extract_diff; router enforces on every dispatch"
+    interim_no_unfreeze: "router-side prefix check using SAFE-069 (already in host_gates) until SCOPE-001 is approved"
+    needs_unfreeze: true for SCOPE-001
+  R4:
+    name: router crate with T0 ingress, fingerprint, breakers, transition table (G3, G5, Q3)
+    constraints: [0 external crates (hand-roll parsing), single reason enum with exhaustive match and no '_' arm, test that every spec code is present, forbid(unsafe)]
+    ingress: "13-step ordered T0 check list in spec v0.2 s4"
+    pathadmit_gaps: "G-1..G-5 are fixed by the router's own pre-open handle checks; changing pathadmit.rs itself needs unfreeze"
+    needs_unfreeze: false (new crate); depends on R1-R3 decisions
+
+unified_chain:   # PROPOSED
+  canonical: "json.dumps(x, sort_keys=True, separators=(',',':'), ensure_ascii=True).encode('utf-8')"
+  steps: [redact(rec) first, payload_sha256 = sha256(canonical(rec)), "link = sha256(b'YRCHAIN-V1|' + prev_lower + b'|' + payload_sha256_lower)"]
+  genesis: "'0'*64"
+  line: "{prev, payload_sha256, record}; stored record bytes == hashed bytes"
+  verifier:
+    name: yrchain-verify
+    args: "--type {py-ablation-v0|rs-evidence-v0|unified-v1} --input PATH [--expect-head HEX64]"
+    exit: {0: all links verify (and head matches), 11: CHAIN_BROKEN_LINK|CHAIN_HASH_MISMATCH|EMPTY_EVIDENCE_CHAIN|HEAD_MISMATCH, 12: malformed input or args}
+    stdout: "PASS type=<t> links=<n> head=<hex64>  |  FAIL code=<REASON> line=<n>"
+    never_prints: record contents
+  rust_note: "Rust verify_chain hashes un-normalized p/pay but compares case-insensitively (safety_dag.rs:30, scout), so uppercase hex input mismatches; unified form lowercases first"
+
+admiral_decisions_stress_test:
+  Q1: {verdict: ACCEPT_WITH_CONDITIONS, risk: "alias drift and authority misread: 'State-Gate' appears in no BanDog file and 'Gate' implies blocking while T1 is advisory", condition: "keep M1 as the code name, State-Gate as documented alias with a mapping table; define it as monotonic (tighten only)"}
+  Q2: {verdict: PUSHBACK, risk_1: "yr-gates exit set is closed (0/10/11/12/13) and no gate emits this code; harness 'blind' machinery filters model feedback, a different meaning than input quarantine (unverified reading); SIEVE is not in this repo", risk_2: "BENCH2 requires a prompt hash the model cannot compute; counting those holds toward the N=2 streak would promote on a harness fault", proposal: "define BLINDING_HOLD_WITH_REASON as an exit-10 (HOLD-class) code from T0 ingress; model-caused only counts toward streak; harness-caused uses new HARNESS_FAULT, HOLD, no streak; keep SIEVE as an external dependency, name the interface only"}
+  Q3: {verdict: ACCEPT, risks: "separate crate must not add serde (breaks 0-dep invariant); duplicate reason enums silently map new yr-gates codes to 'other' -> HOLD", condition: exhaustive single enum plus coverage test}
+  Q4: {verdict: PUSHBACK, detail: "shared 4 with N=2 means any promoted path reaches T4 with at most 2 attempts (T3 A,A -> T4 gets 2; T3 A,B,B -> 1; T2 path -> 0). BENCH3 passed in 3 attempts at n=1, so promotion cannot reproduce it.", option_A_reserve_floor: "rejected: with floor 3, T3 can never promote", option_B_recommended: "per-tier budgets T2=2, T3=2, T4=4, global cap 8, promotions<=2; keeps 4 = 1+3 as the T4 budget and the harness G3 definition", option_C: "T2=2, T3=2, T4=3, total 7 (needs more evidence)", also: "Q4's '4 total' stays valid as the per-tier-visit budget for T4 and for any task started at one tier"}
+  Q5: {verdict: ACCEPT_WITH_FIXES, fixes: ["precedence: start_tier = max of matched rules (single_file_local=true with domain_count=3 matches both T2 and T4)", "rename irreversible floor 'T1' to gate_floor: M1 (T1 is a gate, not a model tier)", "misclassified T2 (import breaks another domain) burns 2 attempts: verify triage with import graph and scope atoms before trusting a T2 label", "breaker open on a triage-T2 task: HOLD, never jump up on an infrastructure fault", "half-open probe is a health ping, not an attempt"]}
+  Q6: {verdict: ACCEPT_WITH_FIXES, risks: "one operator cannot satisfy two-person IRREVERSIBLE_OPERATION (deadlock, safe but undefined path); the same operator can mint both tokens", fixes: ["require distinct approver key ids", "bind tokens to task, seq, diff_sha256", "never reuse a CASE_DECISION token for IRREVERSIBLE scope", "an explicit solo path, if wanted, is a logged, time-delayed single approval chosen deliberately"]}
+
+verification_gaps:
+  - pathadmit and scopelock line numbers: scout only
+  - Obj::raw missing-key behaviour: unverified
+  - whether any existing real ledger already fails redaction verification: not checked (ablation_runs off limits)
+  - hardware for BanDog latency: unrecorded
