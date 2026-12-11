@@ -1093,6 +1093,11 @@
     "detail": ""
    },
    {
+    "name": "hash fields reject a trailing newline after 64 hex chars (regex '$' pitfall)",
+    "ok": true,
+    "detail": ""
+   },
+   {
     "name": "TWO_PERSON same approver after normalisation (alice vs 'alice ') -> HOLD(TWO_PERSON_NOT_DISTINCT)",
     "ok": true,
     "detail": ""
@@ -1103,12 +1108,7 @@
     "detail": ""
    },
    {
-    "name": "TWO_PERSON same approver after normalisation (alice vs full-width) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "TWO_PERSON same approver after normalisation (no-break space padded) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
+    "name": "TWO_PERSON same approver after normalisation (space padded both sides) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
     "ok": true,
     "detail": ""
    },
@@ -1139,6 +1139,21 @@
    },
    {
     "name": "TWO_PERSON approver id invalid (65-char id) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (full-width look-alike) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (no-break space) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (tab padded) -> HOLD(APPROVER_INVALID)",
     "ok": true,
     "detail": ""
    },

@@ -10,7 +10,7 @@ Replay input: committed ledgers of the n=3 ablation (`80f282e`), read-only. Noth
 | EC-01 | 24 | 24 | 0 |
 | EC-02 | 59 | 59 | 0 |
 | EC-03 | 54 | 54 | 0 |
-| EC-04 | 101 | 101 | 0 |
+| EC-04 | 104 | 104 | 0 |
 | EC-05 | 104 | 104 | 0 |
 | EC-06 | 5 | 5 | 0 |
 | EC-07 | 46 | 46 | 0 |

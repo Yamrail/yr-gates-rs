@@ -1,13 +1,13 @@
 """MCAF v0.2 s3.9 sign-off verifier: CASE_DECISION, TWO_PERSON and SOLO_TWO_STEP. HMAC-SHA256, host-held keys, host clock only.
 
 Hardening (red-team DEF-05, DEF-07): every MAC part is length-prefixed, so no field can borrow bytes from its neighbour;
-every binding field is validated before any MAC is computed; approver ids are normalised before the distinctness check."""
-import hashlib, hmac, re, unicodedata
+every binding field is validated before any MAC is computed; approver ids are ASCII-folded before the distinctness check."""
+import hashlib, hmac, re
 
 KEY_ID = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
-TOKEN = re.compile(r"^([A-Za-z0-9_.-]{1,32})\|(CASE_DECISION|IRREVERSIBLE_OPERATION)\|(\d{1,12})\|(\d{1,12})\|([0-9a-f]{64})$")
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
-NONCE16 = re.compile(r"^[0-9a-f]{16}$")
+TOKEN = re.compile(r"^([A-Za-z0-9_.-]{1,32})\|(CASE_DECISION|IRREVERSIBLE_OPERATION)\|(\d{1,12})\|(\d{1,12})\|([0-9a-f]{64})\Z", re.A)
+HEX64 = re.compile(r"^[0-9a-f]{64}\Z", re.A)
+NONCE16 = re.compile(r"^[0-9a-f]{16}\Z", re.A)
 BAD_CHARS = re.compile(r"[\x00-\x1f\x7f|]")          # includes \n, \r, NUL and the wire delimiter '|'
 SCOPES = ("IRREVERSIBLE_OPERATION", "CASE_DECISION")
 MAX_FIELD = 256
@@ -43,10 +43,11 @@ def _hex_ok(s):
 
 
 def _approver(s):
-    """-> normalised approver id or None. NFKC + strip + casefold, so 'alice', 'alice ' and 'ALICE' are one person."""
-    if not isinstance(s, str) or BAD_CHARS.search(s):
+    """-> normalised approver id or None. Approver ids are ASCII identifiers (no Unicode-normalisation ambiguity, no look-alikes):
+    space-padding is stripped and case is folded, so 'alice', 'alice ' and 'ALICE' are one person; any non-ASCII or control character is invalid."""
+    if not isinstance(s, str) or not s.isascii() or BAD_CHARS.search(s):
         return None
-    n = unicodedata.normalize("NFKC", s).strip().casefold()
+    n = s.strip(" ").lower()
     return n if 0 < len(n) <= 64 else None
 
 

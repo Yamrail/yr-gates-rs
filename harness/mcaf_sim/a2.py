@@ -2,7 +2,7 @@
 Input is an ordered list of (key, value) pairs so duplicates and ordering are visible. Output is (verdict, reason); every reason is closed."""
 import re
 
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}\Z", re.A)
 TOP_KEYS = ("v", "kind", "task", "seq", "transition", "authority", "evidence")
 KINDS = ("dispatch", "verdict", "handoff", "ledger")
 INTENTS = ("READ", "DRAFT", "WRITE", "EXEC", "DELETE")

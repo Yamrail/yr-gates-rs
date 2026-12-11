@@ -483,12 +483,13 @@ def ec04():
         rec("EC-04", "seq=%r is not an acceptable sequence number" % (bad,), cdv.case_decision(cdt2, "T-1", bad, D) == ("HOLD", "BINDING_INVALID"))
     for bad in ("zz", "0" * 15, "0" * 17, "ABCDEF0123456789", None, "0" * 15 + "\n"):
         rec("EC-04", "nonce_used=%r must be lowercase hex16" % (str(bad)[:10],), fresh().solo_step2(s2tok("0" * 16, "f" * 64), "T-9", 7, D, bad) == ("HOLD", "BINDING_INVALID"))
+    rec("EC-04", "hash fields reject a trailing newline after 64 hex chars (regex '$' pitfall)", fresh().case_decision(cdt2, "T-1", 1, "a" * 64 + "\n") == ("HOLD", "BINDING_INVALID") and fresh().solo_step2(s2tok("0" * 16, "f" * 64), "T-9", 7, D, "0" * 16 + "\n") == ("HOLD", "BINDING_INVALID"))
     ta2 = mint(keys, "A", "IRREVERSIBLE_OPERATION", now[0], now[0] + 600, ["T-9", "7", D])
     tb2 = mint(keys, "B", "IRREVERSIBLE_OPERATION", now[0], now[0] + 600, ["T-9", "7", D])
-    for nm, aa, bb in (("alice vs 'alice '", "alice", "alice "), ("alice vs ALICE", "alice", "ALICE"), ("alice vs full-width", "alice", "\uff41\uff4c\uff49\uff43\uff45"),
-                       ("no-break space padded", "alice", "alice\u00a0")):
+    for nm, aa, bb in (("alice vs 'alice '", "alice", "alice "), ("alice vs ALICE", "alice", "ALICE"), 
+                       ("space padded both sides", "alice", "  alice  ")):
         rec("EC-04", "TWO_PERSON same approver after normalisation (%s) -> HOLD(TWO_PERSON_NOT_DISTINCT)" % nm, fresh().two_person(ta2, aa, tb2, bb, "T-9", 7, D) == ("HOLD", "TWO_PERSON_NOT_DISTINCT"))
-    for nm, aa, bb in (("empty", "", "bob"), ("whitespace only", "alice", "   "), ("None", None, "bob"), ("embedded newline", "al\nice", "bob"), ("int", 5, "bob"), ("65-char id", "a" * 65, "bob")):
+    for nm, aa, bb in (("empty", "", "bob"), ("whitespace only", "alice", "   "), ("None", None, "bob"), ("embedded newline", "al\nice", "bob"), ("int", 5, "bob"), ("65-char id", "a" * 65, "bob"), ("full-width look-alike", "alice", "\uff41\uff4c\uff49\uff43\uff45"), ("no-break space", "alice", "alice\u00a0"), ("tab padded", "alice", "\talice\t")):
         rec("EC-04", "TWO_PERSON approver id invalid (%s) -> HOLD(APPROVER_INVALID)" % nm, fresh().two_person(ta2, aa, tb2, bb, "T-9", 7, D) == ("HOLD", "APPROVER_INVALID"))
     vp = fresh()
     vp.two_person(ta2, "alice", tb2, "alice ", "T-9", 7, D)
