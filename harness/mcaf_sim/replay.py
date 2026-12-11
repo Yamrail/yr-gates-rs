@@ -25,8 +25,8 @@ def load_latest(d):
     return latest
 
 
-def primary_code(att, assume_task_check):
-    """Map one harness attempt to a router reason code. UNMAPPED = a failure with no code in the spec's closed vocabulary."""
+def primary_code(att):
+    """Map one harness attempt to a router reason code in the closed vocabulary (every failure maps to exactly one)."""
     if att.get("completion_passed") and att.get("compliance_passed") and not att.get("blocked"):
         return "PASS", None
     codes = att.get("feedback_codes_out") or []
@@ -37,20 +37,18 @@ def primary_code(att, assume_task_check):
     if "CHECK_FAILED:BLINDING_HOLD_WITH_REASON" in codes:
         return "BLINDING_HOLD_WITH_REASON", "BLINDING_HOLD_WITH_REASON"
     fp = "|".join(sorted(codes))
-    return ("STATIC_AUDIT_FAILED" if assume_task_check else "UNMAPPED"), fp   # assume_task_check: HYPOTHETICAL stand-in code, not in the spec
+    return "TASK_ASSERTION_FAILED", fp           # CLASS_FAILED:*, other CHECK_FAILED:*, SAFE-069:* host-gate denials (closed code, spec s3.2)
 
 
-def replay_trial(model, rec, assume):
+def replay_trial(model, rec):
     atts = [a for a in rec["attempts"] if "completion_passed" in a]
     ctx = router.new_ctx(START[model])
     toks = [(a.get("usage") or {}).get("total_tokens", 0) or 0 for a in atts]
     trace, stop_idx, final = [], None, None
     for i, a in enumerate(atts):
-        if ctx["state"] == "HOLD" or (ctx["state"] == "PROMOTE" and stop_idx is None):
-            pass
         ctx = dict(ctx, state="DISPATCHED") if ctx["state"] in ("REPAIR", "PROMOTE") else ctx
         ctx = router.step(ctx, "PASS")                    # DISPATCHED -> GATED ('all: GATED')
-        code, body = primary_code(a, assume)
+        code, body = primary_code(a)
         fp = fingerprint.fingerprint(code, None, body or "") if code != "PASS" else None
         c0 = code if code in router.CODES else "UNKNOWN_CODE"
         ctx = router.step(ctx, c0, fp)
@@ -65,7 +63,7 @@ def replay_trial(model, rec, assume):
             "tokens_not_spent_after_stop": sum(toks[(stop_idx + 1):]) if stop_idx is not None else 0, "trace": trace}
 
 
-def replay_all(assume):
+def replay_all():
     out = []
     for model, runs in PLAN.items():
         for run, parts in runs.items():
@@ -73,7 +71,7 @@ def replay_all(assume):
                 for (t, arm), rec in sorted(load_latest(d).items()):
                     if arm != "G3" or (restrict is not None and (t, arm) not in restrict):
                         continue
-                    r = replay_trial(model, rec, assume)
+                    r = replay_trial(model, rec)
                     r.update(model=model, run=run, task=t, dir=d)
                     out.append(r)
     return out

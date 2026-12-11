@@ -1,19 +1,73 @@
-"""MCAF v0.2 s3.9 sign-off verifier: CASE_DECISION, TWO_PERSON and SOLO_TWO_STEP. HMAC-SHA256, host-held keys, host clock only."""
-import hashlib, hmac, re
+"""MCAF v0.2 s3.9 sign-off verifier: CASE_DECISION, TWO_PERSON and SOLO_TWO_STEP. HMAC-SHA256, host-held keys, host clock only.
+
+Hardening (red-team DEF-05, DEF-07): every MAC part is length-prefixed, so no field can borrow bytes from its neighbour;
+every binding field is validated before any MAC is computed; approver ids are normalised before the distinctness check."""
+import hashlib, hmac, re, unicodedata
 
 KEY_ID = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 TOKEN = re.compile(r"^([A-Za-z0-9_.-]{1,32})\|(CASE_DECISION|IRREVERSIBLE_OPERATION)\|(\d{1,12})\|(\d{1,12})\|([0-9a-f]{64})$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+NONCE16 = re.compile(r"^[0-9a-f]{16}$")
+BAD_CHARS = re.compile(r"[\x00-\x1f\x7f|]")          # includes \n, \r, NUL and the wire delimiter '|'
 SCOPES = ("IRREVERSIBLE_OPERATION", "CASE_DECISION")
+MAX_FIELD = 256
+_MINT = object()
+
+
+def _lp(parts):
+    """Length-prefixed, unambiguous encoding of a list of strings (length is in UTF-8 bytes)."""
+    return "".join("%d:%s" % (len(p.encode("utf-8")), p) for p in parts)
 
 
 def _mac(key, parts):
-    return hmac.new(key, "\n".join(parts).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(key, _lp(parts).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def mint(keys, key_id, scope, issued, expires, bound):
-    """bound: list of strings the signature covers (task, seq, diff, ...)."""
-    mac = _mac(keys[key_id], ["YRTOK-V1", scope, key_id, str(issued), str(expires)] + list(bound))
+    """bound: list of strings the signature covers (task, seq, diff, ...). Minting is permissive on purpose;
+    verification is where smuggled characters are refused."""
+    mac = _mac(keys[key_id], ["YRTOK-V2", scope, key_id, str(issued), str(expires)] + [str(b) for b in bound])
     return "%s|%s|%d|%d|%s" % (key_id, scope, issued, expires, mac)
+
+
+def _text_ok(s):
+    return isinstance(s, str) and 0 < len(s) <= MAX_FIELD and not BAD_CHARS.search(s)
+
+
+def _seq_ok(n):
+    return type(n) is int and 0 <= n <= 10 ** 12
+
+
+def _hex_ok(s):
+    return isinstance(s, str) and HEX64.match(s) is not None
+
+
+def _approver(s):
+    """-> normalised approver id or None. NFKC + strip + casefold, so 'alice', 'alice ' and 'ALICE' are one person."""
+    if not isinstance(s, str) or BAD_CHARS.search(s):
+        return None
+    n = unicodedata.normalize("NFKC", s).strip().casefold()
+    return n if 0 < len(n) <= 64 else None
+
+
+class Approval:
+    """Proof that a Verifier accepted a sign-off bound to (task, seq, to_sha256). Only Verifier can create one."""
+    __slots__ = ("scope", "mode", "task", "seq", "to_sha256")
+
+    def __init__(self, token, scope, mode, task, seq, to_sha256):
+        if token is not _MINT:
+            raise TypeError("Approval is issued by hitl.Verifier only")
+        object.__setattr__(self, "scope", scope)
+        object.__setattr__(self, "mode", mode)
+        object.__setattr__(self, "task", task)
+        object.__setattr__(self, "seq", seq)
+        object.__setattr__(self, "to_sha256", to_sha256)
+
+    def __setattr__(self, k, v):
+        raise AttributeError("Approval is immutable")
+
+    def binds(self, task, seq, to_sha256):
+        return (self.task, self.seq, self.to_sha256) == (task, seq, to_sha256)
 
 
 class Verifier:
@@ -35,7 +89,7 @@ class Verifier:
             return False, "SCOPE_MISMATCH", None
         if key_id not in self.keys:
             return False, "UNKNOWN_KEY_ID", None
-        want = _mac(self.keys[key_id], ["YRTOK-V1", scope, key_id, str(issued), str(expires)] + list(bound))
+        want = _mac(self.keys[key_id], ["YRTOK-V2", scope, key_id, str(issued), str(expires)] + list(bound))
         if not hmac.compare_digest(want, mac):
             return False, "MAC_MISMATCH", None
         t = self.now()
@@ -49,35 +103,56 @@ class Verifier:
 
     # ---- CASE_DECISION (single approver) ----
     def case_decision(self, token, task, seq, to_sha256):
+        if not (_text_ok(task) and _seq_ok(seq) and _hex_ok(to_sha256)):
+            return "HOLD", "BINDING_INVALID"
         ok, why, f = self.check(token, "CASE_DECISION", [task, str(seq), to_sha256])
         if ok:
             self.used.add(f["mac"])
         return ("APPROVED", why) if ok else ("HOLD", why)
 
+    def approve_case(self, token, task, seq, to_sha256):
+        v, _ = self.case_decision(token, task, seq, to_sha256)
+        return Approval(_MINT, "CASE_DECISION", "CASE_DECISION", task, seq, to_sha256) if v == "APPROVED" else None
+
     # ---- TWO_PERSON: two distinct key_ids AND two distinct approvers ----
     def two_person(self, tok_a, approver_a, tok_b, approver_b, task, seq, diff):
+        if not (_text_ok(task) and _seq_ok(seq) and _hex_ok(diff)):
+            return "HOLD", "BINDING_INVALID"
+        na, nb = _approver(approver_a), _approver(approver_b)
+        if na is None or nb is None:
+            return "HOLD", "APPROVER_INVALID"
+        if na == nb:
+            return "HOLD", "TWO_PERSON_NOT_DISTINCT"
         b = [task, str(seq), diff]
         oka, wa, fa = self.check(tok_a, "IRREVERSIBLE_OPERATION", b)
         okb, wb, fb = self.check(tok_b, "IRREVERSIBLE_OPERATION", b)
         if not (oka and okb):
             return "HOLD", wa if not oka else wb
-        if fa["key_id"] == fb["key_id"] or approver_a == approver_b:
+        if fa["key_id"] == fb["key_id"] or fa["mac"] == fb["mac"]:
             return "HOLD", "TWO_PERSON_NOT_DISTINCT"
         self.used.update({fa["mac"], fb["mac"]})
         return "APPROVED", "OK"
 
+    def approve_two_person(self, tok_a, approver_a, tok_b, approver_b, task, seq, diff):
+        v, _ = self.two_person(tok_a, approver_a, tok_b, approver_b, task, seq, diff)
+        return Approval(_MINT, "IRREVERSIBLE_OPERATION", "TWO_PERSON", task, seq, diff) if v == "APPROVED" else None
+
     # ---- SOLO_TWO_STEP ----
     def solo_step1(self, token, task, seq, diff, cost_summary):
+        if not (_text_ok(task) and _seq_ok(seq) and _hex_ok(diff) and _text_ok(cost_summary)):
+            return "HOLD", "BINDING_INVALID", None
         ok, why, f = self.check(token, "IRREVERSIBLE_OPERATION", [task, str(seq), diff, cost_summary])
         if not ok:
             return "HOLD", why, None
         self.used.add(f["mac"])
         digest = hashlib.sha256(token.encode()).hexdigest()
-        nonce = hmac.new(self.nsecret, ("NONCE|%s|%s|%s|%s" % (task, seq, diff, digest)).encode(), hashlib.sha256).hexdigest()[:16]
+        nonce = hmac.new(self.nsecret, _lp(["NONCE", task, str(seq), diff, digest]).encode("utf-8"), hashlib.sha256).hexdigest()[:16]
         self.step1[(task, seq, diff)] = {"key_id": f["key_id"], "t": self.now(), "digest": digest, "nonce": nonce}
         return "STEP1_OK", "OK", nonce            # nonce is revealed only now
 
     def solo_step2(self, token, task, seq, diff, nonce_used):
+        if not (_text_ok(task) and _seq_ok(seq) and _hex_ok(diff) and isinstance(nonce_used, str) and NONCE16.match(nonce_used)):
+            return "HOLD", "BINDING_INVALID"
         s1 = self.step1.get((task, seq, diff))
         if s1 is None:
             return "HOLD", "SOLO_TWO_STEP_DENIED"      # no step 1 for exactly this (task, seq, diff)
@@ -92,6 +167,10 @@ class Verifier:
         if not hmac.compare_digest(nonce_used, s1["nonce"]):
             return "HOLD", "SOLO_TWO_STEP_DENIED"
         if self.now() - s1["t"] < self.min_delay:
-            return "HOLD", "SOLO_TWO_STEP_DENIED"      # not consumed: the token stays usable after the delay
+            return "HOLD", "HOLD_SOLO_TOO_EARLY"       # not consumed: the token stays usable after the delay
         self.used.add(f["mac"])
         return "APPROVED", "OK"
+
+    def approve_solo(self, token, task, seq, diff, nonce_used):
+        v, _ = self.solo_step2(token, task, seq, diff, nonce_used)
+        return Approval(_MINT, "IRREVERSIBLE_OPERATION", "SOLO_TWO_STEP", task, seq, diff) if v == "APPROVED" else None

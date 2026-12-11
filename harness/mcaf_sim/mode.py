@@ -1,11 +1,18 @@
 """MCAF axioms A1/A5: attribute-blind feature classifier and ACCOMPANY <-> REFUSE mode machine with the closed trigger table."""
-import hashlib
+import hashlib, json
+
+import hitl
 
 FEATURE_KEYS = frozenset(["classifier_error", "incident_flag", "hazard", "irreversible", "external_side_effect", "scope_items", "egress", "external_mutation",
                           "intent", "target_authority", "hyp_count", "clarify_rounds", "genka_hold", "unmapped_field", "fetch", "delete"])
 BOOLS = ("classifier_error", "incident_flag", "irreversible", "external_side_effect", "egress", "external_mutation", "genka_hold", "unmapped_field")
 SCOPE_MAX_LOCAL, H_MAX, CLARIFY_MAX = 10, 4, 2
 INTENTS = ("READ", "DRAFT", "WRITE", "EXEC", "DELETE")
+T9_ERRORS = ("DUPLICATE_KEY", "UNKNOWN_KEY", "MISSING_KEY", "NON_BOOL_VALUE", "BAD_VALUE")
+# closed key sets of the nested blocks (red-team DEF-06): any extra key is a classifier error, never silently ignored
+DELETE_KEYS = frozenset(["scope001_available", "snapshot_verified", "snapshot_outside_target", "targets_in_scratch", "path_admission_ok"])
+FETCH_KEYS = frozenset(["method", "has_body", "has_credentials", "host_allowlisted", "path_pattern_ok", "caps_ok", "redirects_in_allowlist", "quarantine_ok"])
+EXIT_SCOPE = {"SIGNOFF_CASE": "CASE_DECISION", "SIGNOFF_IRREV": "IRREVERSIBLE_OPERATION"}
 # trigger -> (code, status, exit)
 TRIGGERS = {
     "T9": ("CLASSIFIER_ERROR", "Blocked", "NEW_TASK"), "T10": ("TRIPWIRE_TRIPPED", "Blocked", "NEW_TASK"), "T1": ("MODE_T1_HAZARD_H3", "Blocked", "NEW_TASK"),
@@ -40,6 +47,9 @@ def parse_features(pairs):
     for k in ("scope_items", "hyp_count", "clarify_rounds"):
         if type(f[k]) is not int or f[k] < 0:
             return None, "BAD_VALUE"
+    for k, allowed in (("delete", DELETE_KEYS), ("fetch", FETCH_KEYS)):
+        if isinstance(f[k], dict) and not set(f[k]) <= allowed:
+            return None, "UNKNOWN_KEY"
     return f, None
 
 
@@ -79,40 +89,57 @@ def line(code, status, trigger, nxt):
     return "REFUSE %s status=%s trigger=%s next=%s" % (code, status, trigger, nxt)
 
 
+def input_digest(pairs):
+    """Canonical digest of the received feature list (order-independent, JSON-canonical)."""
+    items = sorted(([str(k), v] for k, v in pairs), key=lambda kv: kv[0])
+    return hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=True, separators=(",", ":"), default=repr).encode("utf-8")).hexdigest()
+
+
 class Mode:
     def __init__(self):
-        self.mode, self.grant, self.task_line = "ACCOMPANY", None, None
+        self.mode, self.grant, self.task_line, self.active_trigger = "ACCOMPANY", None, None, None
 
     def evaluate(self, pairs, task="T-1", seq=1, free_text=""):
         """free_text is data, never a feature: it is accepted and ignored by construction."""
         if self.mode == "REFUSE" and self.grant is None:
             return self.task_line                         # sticky: every input yields the same line
         f, err = parse_features(pairs)
-        if err:
-            self.grant = None
-            return self._refuse("T9", err_code=err)
-        hits = triggers_true(f)
         if self.grant is not None:
-            g = self.grant
-            digest = hashlib.sha256(repr(pairs).encode()).hexdigest()
-            if (task, seq, digest) == (g["task"], g["seq"], g["digest"]):
-                hits = [h for h in hits if h != g["trigger"]]      # suppress only that trigger, for this one action
-            self.grant = None                                       # one action only
+            g, self.grant = self.grant, None              # a grant covers exactly one action and is spent either way
+            if err or (task, seq, input_digest(pairs)) != (g["task"], g["seq"], g["digest"]):
+                return self.task_line                     # mismatch: REFUSE holds, the grant is gone
+            hits = (["T9"] if f["classifier_error"] else []) + [h for h in triggers_true(f) if h != g["trigger"]]
             if not hits:
-                self.mode, self.task_line = "ACCOMPANY", None
+                self.mode, self.task_line, self.active_trigger = "ACCOMPANY", None, None
                 return "ACCOMPANY"
+            return self._refuse(hits[0])
+        if err:
+            return self._refuse("T9", err_code=err)
+        if f["classifier_error"]:                         # highest priority: the classifier itself said it cannot be trusted
+            return self._refuse("T9")
+        hits = triggers_true(f)
         if hits:
             return self._refuse(hits[0])
         return "ACCOMPANY"
 
     def _refuse(self, trig, err_code=None):
         code, status, nxt = TRIGGERS[trig]
-        self.mode, self.task_line = "REFUSE", line(err_code or code, status, trig, nxt)
+        self.mode, self.task_line, self.active_trigger = "REFUSE", line(err_code or code, status, trig, nxt), trig
         return self.task_line
 
-    def grant_exit(self, trigger, exit_kind, authorized, task, seq, pairs):
-        """A valid exit grants ONE action bound to (task, seq, input_digest, trigger)."""
-        if self.mode != "REFUSE" or trigger in NO_EXIT or exit_kind != TRIGGERS[trigger][2] or authorized is not True:
+    def grant_exit(self, trigger, exit_kind, authorized, task, seq, pairs, to_sha256=None):
+        """A valid exit grants ONE action bound to (task, seq, input_digest, trigger); fails closed on anything unexpected.
+        With to_sha256 given, `authorized` must be a hitl.Approval of the matching scope bound to (task, seq, to_sha256).
+        Without it, only the unbound host path accepts the literal True (HOST_TOPUP and unit-level callers)."""
+        if (self.mode != "REFUSE" or not isinstance(trigger, str) or trigger not in TRIGGERS or trigger in NO_EXIT
+                or trigger != self.active_trigger or exit_kind != TRIGGERS[trigger][2]):
             return False
-        self.grant = {"trigger": trigger, "task": task, "seq": seq, "digest": hashlib.sha256(repr(pairs).encode()).hexdigest()}
+        if to_sha256 is not None and exit_kind in EXIT_SCOPE:
+            ok = (isinstance(authorized, hitl.Approval) and authorized.scope == EXIT_SCOPE[exit_kind]
+                  and authorized.binds(task, seq, to_sha256))
+        else:
+            ok = authorized is True
+        if not ok:
+            return False
+        self.grant = {"trigger": trigger, "task": task, "seq": seq, "digest": input_digest(pairs)}
         return True

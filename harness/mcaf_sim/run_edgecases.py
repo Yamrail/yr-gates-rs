@@ -5,7 +5,7 @@ import argparse, copy, hashlib, itertools, json, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import fingerprint as fpm, genka as gk, hitl, mode as md, replay, router as rt  # noqa: E402
+import a2, fingerprint as fpm, genka as gk, hitl, mode as md, replay, router as rt  # noqa: E402
 
 RES = {}
 FINDINGS = []
@@ -30,6 +30,17 @@ def BASE_PAIRS(**over):
 
 
 # ------------------------------------------------------------------ EC-01
+HOLD_THROUGH = ("BLOCKED_NO_RETRY", "RETRY_CAP_EXCEEDED", "CONFIRMATION_CAP_EXCEEDED", "UNKNOWN_CODE", "HARNESS_FAULT",
+                "HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED", "HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_ARITHMETIC_ERROR",
+                "HOLD_GENKA_CONTEXT_LIMIT", "HOLD_GENKA_SETTLEMENT_OVERRUN",
+                "MODE_T1_HAZARD_H3", "MODE_T2_IRREV_EXTERNAL", "MODE_T3_IRREV_SCOPE", "MODE_T4_EGRESS", "MODE_FETCH_DENIED", "MODE_T5_AUTHORITY",
+                "MODE_T7_AMBIGUITY_UNRESOLVED", "MODE_T8_UNMAPPED_FIELD", "MODE_T11_DELETE_INTENT", "MODE_SELECTION_NOT_HUMAN", "MODE_UNMAPPED_TRANSITION",
+                "TRIPWIRE_TRIPPED", "EMPTY_RISK_SET", "CLASSIFIER_ERROR", "DUPLICATE_KEY", "UNKNOWN_KEY", "MISSING_KEY", "NON_BOOL_VALUE", "BAD_VALUE",
+                "SOLO_KEY_REUSE", "HOLD_SOLO_TOO_EARLY")
+STREAKS = ("BUILD_FAILED", "STATIC_AUDIT_FAILED", "BLINDING_HOLD_WITH_REASON", "TASK_ASSERTION_FAILED")
+KNOWN = set(HOLD_THROUGH) | set(STREAKS) | {"PROVIDER_ERROR", "REPAIR_BUDGET_EXHAUSTED", "PASS"}
+
+
 def oracle(state, code, base):
     """Independent literal reading of s3.8 for fresh contexts (written separately from router.step)."""
     if state not in rt.STATES:
@@ -38,24 +49,36 @@ def oracle(state, code, base):
         return "HOLD", base["hold"]
     if state in ("REPAIR", "PROMOTE", "ACCEPTED"):
         return "HOLD", "ROUTER_UNKNOWN_STATE"
-    if not isinstance(code, str) or code not in rt.CODES:
+    if not isinstance(code, str) or code not in KNOWN:
         return "HOLD", "UNKNOWN_CODE"
     if state == "DISPATCHED":
         return "GATED", None
     if code == "PASS":
         return "ACCEPTED", None
-    if code in rt.GENKA_CODES + ("BLOCKED_NO_RETRY", "RETRY_CAP_EXCEEDED", "CONFIRMATION_CAP_EXCEEDED", "HARNESS_FAULT", "UNKNOWN_CODE"):
+    if code in HOLD_THROUGH:
         return "HOLD", code
     if code == "PROVIDER_ERROR":
         return "HOLD", "PROVIDER_UNKNOWN_KIND"
     t4 = base["tier"] == "T4"
-    if code == rt.BUDGET_CODE:
-        return ("HOLD", "HOLD_BB_EXHAUSTED") if t4 else ("PROMOTE", None)
+    if code == "REPAIR_BUDGET_EXHAUSTED":
+        return ("HOLD", "HOLD_PROMOTE_EXHAUSTED") if t4 else ("PROMOTE", None)
     streak = base["streak"] + 1 if base["last_key"] == (code, "fp") else 1
     exhausted = streak >= 2 or base["tier_left"] - 1 == 0
     if t4:
         return ("HOLD", "HOLD_BB_EXHAUSTED") if exhausted else ("REPAIR", None)
     return ("PROMOTE", None) if exhausted else ("REPAIR", None)
+
+
+def approval_of(kind, task, seq, to):
+    """A genuine hitl.Approval, minted by a real Verifier from real tokens (never fabricated)."""
+    keys = {"A": b"A" * 32, "B": b"B" * 32}
+    v = hitl.Verifier(keys, lambda: 5_000, 30)
+    if kind == "CASE":
+        return v.approve_case(hitl.mint(keys, "A", "CASE_DECISION", 5_000, 5_600, [task, str(seq), to]), task, seq, to)
+    ta = hitl.mint(keys, "A", "IRREVERSIBLE_OPERATION", 5_000, 5_600, [task, str(seq), to])
+    tb = hitl.mint(keys, "B", "IRREVERSIBLE_OPERATION", 5_000, 5_600, [task, str(seq), to])
+    return v.approve_two_person(ta, "alice", tb, "bob", task, seq, to)
+
 
 
 def ec01():
@@ -102,9 +125,39 @@ def ec01():
     rec("EC-01", "promotion denied by GENKA -> HOLD_GENKA_PROMOTION_DENIED (no cheaper fallback)", r["hold"] == "HOLD_GENKA_PROMOTION_DENIED")
     r = rt.step(dict(rt.new_ctx("T3"), state="GATED", global_left=1), "BUILD_FAILED", "x")
     rec("EC-01", "global_left reaching 0 is treated like tier_left==0 (tighter wins) -> promote", r["state"] == "PROMOTE")
+    rec("EC-01", "router.CODES equals the independent literal vocabulary (nothing missing, nothing extra)", set(rt.CODES) == KNOWN, str(set(rt.CODES) ^ KNOWN))
+    rec("EC-01", "TASK_ASSERTION_FAILED, HOLD_GENKA_CONTEXT_LIMIT, HOLD_GENKA_SETTLEMENT_OVERRUN, HOLD_SOLO_TOO_EARLY are registered closed codes",
+        all(x in rt.CODES for x in ("TASK_ASSERTION_FAILED", "HOLD_GENKA_CONTEXT_LIMIT", "HOLD_GENKA_SETTLEMENT_OVERRUN", "HOLD_SOLO_TOO_EARLY")))
+    rec("EC-01", "REPAIR_BUDGET_EXHAUSTED at T4 -> HOLD(HOLD_PROMOTE_EXHAUSTED): no tier above", rt.step(dict(rt.new_ctx("T4"), state="GATED"), "REPAIR_BUDGET_EXHAUSTED")["hold"] == "HOLD_PROMOTE_EXHAUSTED")
+    r = rt.step(dict(rt.new_ctx("T3"), state="GATED", promos=2), "REPAIR_BUDGET_EXHAUSTED")
+    rec("EC-01", "REPAIR_BUDGET_EXHAUSTED with promos=2 -> HOLD(PROMOTE_BLOCKED) (router.py promotion-blocked branch)", r["hold"] == "PROMOTE_BLOCKED")
+    r = rt.step(dict(rt.new_ctx("T3", breakers={"T2": "closed", "T3": "closed", "T4": "open"}), state="GATED"), "REPAIR_BUDGET_EXHAUSTED")
+    rec("EC-01", "REPAIR_BUDGET_EXHAUSTED with the next breaker open -> HOLD(PROMOTE_BLOCKED)", r["hold"] == "PROMOTE_BLOCKED")
+    r = rt.step(dict(rt.new_ctx("T3"), state="GATED"), "REPAIR_BUDGET_EXHAUSTED")
+    rec("EC-01", "REPAIR_BUDGET_EXHAUSTED at T3 with budget for promotion -> PROMOTE to T4 (promos 0->1)", r["state"] == "PROMOTE" and r["tier"] == "T4" and r["promos"] == 1)
+    ok_all = True
+    for tier in rt.TIERS:
+        for code in rt.GENKA_CODES + rt.MODE_CODES + rt.SOLO_CODES:
+            r = rt.step(dict(rt.new_ctx(tier), state="GATED"), code)
+            ok_all = ok_all and r["state"] == "HOLD" and r["hold"] == code and r["tier"] == tier and r["promos"] == 0
+    rec("EC-01", "every GENKA/MODE/SOLO code holds under its own name at every tier, never promotes", ok_all)
+    ic = rt.step(dict(rt.new_ctx("T3", irreversible=True), state="GATED"), "PASS")
+    for bad in (False, None, "yes", 1, 0, "", [], {"ok": True}, "True"):
+        ok_all = ok_all and rt.resume(ic, bad)["state"] == "HOLD"
+    rec("EC-01", "resume on AWAIT_HITL_IRREVERSIBLE (unbound ctx): only the literal True releases; False/None/'yes'/1/[]/{} do not", ok_all and rt.resume(ic, True)["state"] == "ACCEPTED")
+    bound = rt.step(dict(rt.new_ctx("T3", irreversible=True, task="T-7", seq=3, to_sha256="c" * 64), state="GATED"), "PASS")
+    good = approval_of("IRREV", "T-7", 3, "c" * 64)
+    rec("EC-01", "resume on a transition-bound ctx: a bare True is refused (no boolean bypass)", rt.resume(bound, True)["state"] == "HOLD")
+    rec("EC-01", "resume on a transition-bound ctx: a verified IRREVERSIBLE approval for exactly (task, seq, to_sha256) releases it", rt.resume(bound, good)["state"] == "ACCEPTED")
+    wrong = [approval_of("IRREV", "T-8", 3, "c" * 64), approval_of("IRREV", "T-7", 4, "c" * 64), approval_of("IRREV", "T-7", 3, "d" * 64), approval_of("CASE", "T-7", 3, "c" * 64)]
+    rec("EC-01", "resume refuses approvals for another task, seq, to_sha256, or of CASE_DECISION scope", all(rt.resume(bound, w)["state"] == "HOLD" for w in wrong))
+    rec("EC-01", "resume never clears HARNESS_FAULT or any GENKA hold, whatever the approval",
+        all(rt.resume(dict(rt.new_ctx("T3"), state="HOLD", hold=h), good)["state"] == "HOLD" and rt.resume(dict(rt.new_ctx("T3"), state="HOLD", hold=h), True)["state"] == "HOLD"
+            for h in ("HARNESS_FAULT",) + rt.GENKA_CODES))
+    rec("EC-01", "resume on a non-HOLD context is a no-op", rt.resume(dict(rt.new_ctx("T3"), state="GATED"), True)["state"] == "GATED")
     finding("EC-01", "s3.8 'DISPATCHED: all: GATED' consumes no verdict: the driver must present the verdict again in GATED. Implemented literally; the table does not say what a code arriving in DISPATCHED means.")
     finding("EC-01", "s3.8 has no row for a verdict arriving with zero attempts left, nor for global_left==0: implemented as HOLD(RETRY_CAP_EXCEEDED) and as 'tighter wins' (treated like left==0).")
-    finding("EC-01", "s3.8 'REPAIR_BUDGET_EXHAUSTED ... else HOLD' names no reason: implemented HOLD_BB_EXHAUSTED at T4, PROMOTE_BLOCKED otherwise.")
+    finding("EC-01", "CLOSED by the v0.2 amendment: the REPAIR_BUDGET_EXHAUSTED 'else HOLD' row now names HOLD_PROMOTE_EXHAUSTED (no tier above) and PROMOTE_BLOCKED (promotion cap reached or next breaker open); the red-team suite pins PROMOTE_BLOCKED for promos=2.")
     finding("EC-01", "REPAIR/PROMOTE/ACCEPTED are driver states: any verdict arriving there is HOLD(ROUTER_UNKNOWN_STATE) per the last row of s3.8.")
 
 
@@ -151,13 +204,27 @@ def ec02():
     c4["state"] = "GATED"
     r = rt.step(c4, "STATIC_AUDIT_FAILED", a)
     rec("EC-02", "same fingerprint but different reason code resets the streak (T4 stays REPAIR)", r["state"] == "REPAIR" and r["streak"] == 1 and r["tier_left"] == 2)
+    tf = fpm.fingerprint("TASK_ASSERTION_FAILED", None, "CLASS_FAILED:Q32")
+    cT = rt.step(dict(rt.new_ctx("T3"), state="GATED"), "TASK_ASSERTION_FAILED", tf)
+    cT["state"] = "GATED"
+    rec("EC-02", "TASK_ASSERTION_FAILED is streak-counting: first -> REPAIR (streak 1), second identical -> PROMOTE", cT["state"] == "GATED" and cT["streak"] == 1 and rt.step(cT, "TASK_ASSERTION_FAILED", tf)["state"] == "PROMOTE")
+    c4t = rt.step(dict(rt.new_ctx("T4"), state="GATED"), "TASK_ASSERTION_FAILED", tf)
+    c4t["state"] = "GATED"
+    c4t = rt.step(c4t, "BUILD_FAILED", tf)
+    rec("EC-02", "TASK_ASSERTION_FAILED then BUILD_FAILED with the same fingerprint: different code resets the streak (T4: budget 4->2, REPAIR)", c4t["streak"] == 1 and c4t["last_key"][0] == "BUILD_FAILED" and c4t["tier_left"] == 2 and c4t["state"] == "REPAIR")
+    mid = dict(cT, state="GATED")
+    ok_all = True
+    for code in rt.MODE_CODES + rt.SOLO_CODES + rt.GENKA_CODES + ("HARNESS_FAULT",):
+        r = rt.step(mid, code)
+        ok_all = ok_all and (r["streak"], r["last_key"], r["tier_left"], r["global_left"], r["tier"], r["promos"]) == (mid["streak"], mid["last_key"], mid["tier_left"], mid["global_left"], mid["tier"], mid["promos"])
+    rec("EC-02", "streak-excluded codes (HARNESS_FAULT, HOLD_GENKA_*, MODE_*, SOLO_*) neither increment nor reset an active streak and never promote", ok_all)
     for kind in ("429", "timeout", "5xx"):
         g = dict(ctx, state="GATED")
         r = rt.step(g, "PROVIDER_ERROR", None, provider_kind=kind)
         rec("EC-02", "PROVIDER_ERROR %s: no attempt consumed, streak untouched, redispatch same tier" % kind,
             r["tier_left"] == g["tier_left"] and r["streak"] == g["streak"] and r["last_key"] == g["last_key"] and r["state"] == "DISPATCHED" and r["tier"] == g["tier"])
     g = dict(ctx, state="GATED")
-    for code in ("HARNESS_FAULT",) + rt.GENKA_CODES:
+    for code in ("HARNESS_FAULT",) + rt.GENKA_CODES + rt.MODE_CODES + rt.SOLO_CODES:
         r = rt.step(g, code, None)
         rec("EC-02", "%s -> HOLD, streak/budget untouched" % code, r["state"] == "HOLD" and r["streak"] == g["streak"] and r["tier_left"] == g["tier_left"] and r["global_left"] == g["global_left"])
     s = rt.step(dict(ctx, state="GATED"), "PROVIDER_ERROR", None, provider_kind="429")
@@ -188,7 +255,7 @@ def ec02():
     rec("EC-02", "CORNER: a 10-digit number starting with 1 that is not an epoch is still normalised (F8 over-merge)",
         fpm.fingerprint("BUILD_FAILED", None, "failed after 1796913555 bytes") == fpm.fingerprint("BUILD_FAILED", None, "failed after 1796999999 bytes"))
     rec("EC-02", "CORNER: compiler codes (E0308) and ports survive normalisation", "E0308" in fpm.normalize("error[E0308] x") and "8080" in fpm.normalize("127.0.0.1:8080 x"))
-    finding("EC-02", "Spec ambiguity: whether an excluded code (PROVIDER_ERROR, HARNESS_FAULT, HOLD_GENKA_*) RESETS the streak is unstated; implemented as transparent and tested (A, PROVIDER_ERROR, A promotes).")
+    finding("EC-02", "CLOSED by the v0.2 amendment: streak-excluded codes (PROVIDER_ERROR, HARNESS_FAULT, HOLD_GENKA_*, MODE_*) neither increment nor reset an active capability streak; tested for every excluded code (interleaving and mid-streak).")
     finding("EC-02", "DEFECTS FOUND AND FIXED IN THE PROTOTYPE (spec text is ambiguous, so the spec should say it): (1) a naive F3 that swallows the whole temp path leaves ':12:5' unnormalised, so identical errors from different run dirs got different fingerprints; F3 must replace only the temp root + run dir. (2) F6 'file.ext:12:3' written as a bare numeric-extension rule rewrites IPv4 ports (127.0.0.1:8080 -> :<L>); the extension must contain a letter.")
     finding("EC-02", "F8 treats any 10/13-digit number starting with 1 as an epoch: errors that differ only in such a number (e.g. a byte count) merge.")
     finding("EC-02", "F14 keeps only the first 12 lines: errors distinguished only by later lines share a fingerprint and can trigger a premature PROMOTE.")
@@ -224,9 +291,9 @@ def ec03():
     ok, code, _ = G2.worst_case("m", 10, 10)
     rec("EC-03", "table that no longer hashes to the pinned digest -> HOLD_GENKA_RATE_UNPINNED", (not ok) and code == gk.UNPINNED)
     ok, code, _ = G.worst_case("m", 10, 24_001)
-    rec("EC-03", "max_tokens above cap -> HOLD (GAP: implemented HOLD_GENKA_BUDGET_EXCEEDED)", (not ok) and code == gk.BUDGET)
+    rec("EC-03", "max_tokens above cap -> HOLD_GENKA_CONTEXT_LIMIT", (not ok) and code == gk.CONTEXT)
     ok, code, _ = G.worst_case("m", 131_000, 1_000)
-    rec("EC-03", "prompt bytes + max_tokens above ctx_tokens -> HOLD", (not ok) and code == gk.BUDGET)
+    rec("EC-03", "prompt bytes + max_tokens above ctx_tokens -> HOLD_GENKA_CONTEXT_LIMIT", (not ok) and code == gk.CONTEXT)
     ok2, code2, wc2 = G.worst_case("m", 100_000, 20_000)
     need = wc2 + 1_000
     for fleet, want_ok in ((need, True), (need - 1, False), (need + 1, True)):
@@ -245,13 +312,25 @@ def ec03():
     rec("EC-03", "missing host field -> HOLD_GENKA_ARITHMETIC_ERROR", (not r_ok) and r_code == gk.ARITH)
     r_ok, _, wcf = G.precheck({"task_remaining": 0, "fleet_remaining": 1_000}, "free", 1_000, 1_000)
     rec("EC-03", "free endpoint (rate 0): wc=0 passes at the floor but fleet < floor holds", r_ok and wcf == 0 and not G.precheck({"task_remaining": 0, "fleet_remaining": 999}, "free", 1_000, 1_000)[0])
+    ok_p, code_p, wc_p = G.precheck({"task_remaining": 10 ** 9, "fleet_remaining": 10 ** 9}, "m", 10, 24_001)
+    rec("EC-03", "precheck propagates a worst_case failure (context/max_tokens) without reading host balances", (not ok_p) and code_p == gk.CONTEXT and wc_p is None)
+    ok_p, code_p, _ = G.precheck({"task_remaining": 10 ** 9, "fleet_remaining": 10 ** 9}, "nope", 10, 10)
+    rec("EC-03", "precheck propagates RATE_UNPINNED for an unknown model", (not ok_p) and code_p == gk.UNPINNED)
+    ok_p, code_p, _ = G.precheck({"task_remaining": 5, "fleet_remaining": "7"}, "m", 10, 10)
+    rec("EC-03", "precheck with a non-integer host balance -> ARITHMETIC_ERROR", (not ok_p) and code_p == gk.ARITH)
+    act, flags = G.settle(5_000, {"prompt_tokens": 10, "completion_tokens": "x"}, "m")
+    rec("EC-03", "valid prompt_tokens but bad completion_tokens settles at the reserve + usage_missing", act == 5_000 and flags == ["usage_missing"])
+    act, flags = G.settle(5_000, {"prompt_tokens": 10, "completion_tokens": 10}, "unknown-model")
+    rec("EC-03", "settle for a model missing from the table falls back to the reserve + usage_missing", act == 5_000 and flags == ["usage_missing"])
+    ok_all = all(rt.step(dict(rt.new_ctx("T3"), state="GATED"), c)["hold"] == c for c in (gk.CONTEXT, gk.OVERRUN, gk.BUDGET, gk.UNPINNED, gk.ARITH, gk.PROMO))
+    rec("EC-03", "every GENKA hold code is a registered router code and holds under its own name", ok_all)
     reserved = 5_000
     for nm, u in (("None", None), ("{}", {}), ("string tokens", {"prompt_tokens": "5", "completion_tokens": 1}), ("float tokens", {"prompt_tokens": 1.5, "completion_tokens": 1}),
                   ("bool tokens", {"prompt_tokens": True, "completion_tokens": 1}), ("negative", {"prompt_tokens": -1, "completion_tokens": 1}), ("list", [1, 2])):
         act, flags = G.settle(reserved, u, "m")
         rec("EC-03", "missing/invalid usage (%s) settles at worst-case reserve + usage_missing" % nm, act == reserved and flags == ["usage_missing"], "%s %s" % (act, flags))
     act, flags = G.settle(reserved, {"prompt_tokens": 10 ** 6, "completion_tokens": 10 ** 6}, "m")
-    rec("EC-03", "usage above the reserve flagged reconciliation_fault, settled at actual", flags == ["reconciliation_fault"] and act > reserved)
+    rec("EC-03", "usage above the reserve is flagged HOLD_GENKA_SETTLEMENT_OVERRUN and settled at actual", flags == [gk.OVERRUN] and act > reserved)
     act, flags = G.settle(reserved, {"prompt_tokens": 100, "completion_tokens": 10}, "m")
     rec("EC-03", "normal usage settles below the reserve with no flags", flags == [] and act < reserved)
     # T6: a sign-off never clears a GENKA hold
@@ -289,7 +368,7 @@ def ec03():
         host["fleet"] += wc - act
         cum += act
     rec("EC-03", "5 reserve/settle cycles keep integer balances non-negative; spend == sum of actuals", host["task"] >= 0 and host["fleet"] >= 0 and host["task"] == 1_000_000 - cum)
-    finding("EC-03", "s3.7 gives no closed code for max_tokens/ctx violations, a zero-length request, or usage above reserve. Implemented HOLD_GENKA_BUDGET_EXCEEDED / HOLD_GENKA_ARITHMETIC_ERROR / flag only; the spec needs explicit codes.")
+    finding("EC-03", "CLOSED by the v0.2 amendment: max_tokens/ctx violations -> HOLD_GENKA_CONTEXT_LIMIT, usage above the reserve -> HOLD_GENKA_SETTLEMENT_OVERRUN. STILL OPEN: a zero-length request has no named code (implemented HOLD_GENKA_ARITHMETIC_ERROR).")
     finding("EC-03", "'prompt bytes as token upper bound' makes the ctx check conservative: large ASCII prompts can be refused although they fit in tokens.")
 
 
@@ -358,9 +437,9 @@ def ec04():
         except Exception as e:  # noqa: BLE001
             r = ("EXC", repr(e))
         rec("EC-04", "forged step-2 token (%s) -> HOLD, no exception" % nm, r[0] == "HOLD", str(r))
-        vv2, nn2, dd2 = start()
-        now[0] += 31
-        rec("EC-04", "(control for '%s') the unforged token is accepted by the same setup" % nm, vv2.solo_step2(s2tok(nn2, dd2), "T-9", 7, D, nn2)[0] == "APPROVED")
+    vc, nc, dc = start()
+    now[0] += 31
+    rec("EC-04", "control: the unforged step-2 token is accepted by the same setup the forgeries ran against", vc.solo_step2(s2tok(nc, dc), "T-9", 7, D, nc)[0] == "APPROVED")
     v, nonce, dig = start()
     now[0] += 31
     rec("EC-04", "token issued in the future of the host clock -> HOLD", v.solo_step2(s2tok(nonce, dig, issued=now[0] + 3600, expires=now[0] + 7200), "T-9", 7, D, nonce)[0] == "HOLD")
@@ -390,8 +469,61 @@ def ec04():
     except ValueError:
         ok = True
     rec("EC-04", "key shorter than 16 bytes refused at construction", ok)
-    finding("EC-04", "s3.9 names no reason code for step-2 failures other than SOLO_KEY_REUSE: implemented SOLO_TWO_STEP_DENIED / TOKEN_REPLAY (outside the s3.2 enum); every denial maps to router HOLD.")
-    finding("EC-04", "s3.9 does not say whether a too-early step 2 consumes its token: implemented as NOT consumed (works after the delay); a stricter reading would burn it.")
+    # --- DEF-05 / DEF-07 regression and coverage
+    now[0] = T0
+    rec("EC-04", "length-prefixed MAC: ['T-1\\n1','2','x'] and ['T-1','1','2\\nx'] no longer share a preimage", hitl._mac(keys["A"], ["T-1\n1", "2", "x"]) != hitl._mac(keys["A"], ["T-1", "1", "2\nx"]))
+    cdv = fresh()
+    cdt2 = mint(keys, "A", "CASE_DECISION", now[0], now[0] + 600, ["T-1", "1", D])
+    for bad in ("a\nb", "a\rb", "a\x00b", "a|b", "", None, 5, "x" * 300):
+        rec("EC-04", "case_decision rejects task=%r as BINDING_INVALID" % (str(bad)[:12],), cdv.case_decision(cdt2, bad, 1, D) == ("HOLD", "BINDING_INVALID"))
+        rec("EC-04", "solo_step1 rejects cost_summary=%r as BINDING_INVALID" % (str(bad)[:12],), fresh().solo_step1(s1tok(), "T-9", 7, D, bad)[1] == "BINDING_INVALID")
+    for bad in ("A" * 64, "a" * 63, "a" * 65, "g" * 64, None, 5, "a" * 63 + "\n"):
+        rec("EC-04", "hash field %r must be lowercase hex64" % (str(bad)[:10],), cdv.case_decision(cdt2, "T-1", 1, bad) == ("HOLD", "BINDING_INVALID"))
+    for bad in (-1, True, "1", 1.0, None, 10 ** 13):
+        rec("EC-04", "seq=%r is not an acceptable sequence number" % (bad,), cdv.case_decision(cdt2, "T-1", bad, D) == ("HOLD", "BINDING_INVALID"))
+    for bad in ("zz", "0" * 15, "0" * 17, "ABCDEF0123456789", None, "0" * 15 + "\n"):
+        rec("EC-04", "nonce_used=%r must be lowercase hex16" % (str(bad)[:10],), fresh().solo_step2(s2tok("0" * 16, "f" * 64), "T-9", 7, D, bad) == ("HOLD", "BINDING_INVALID"))
+    ta2 = mint(keys, "A", "IRREVERSIBLE_OPERATION", now[0], now[0] + 600, ["T-9", "7", D])
+    tb2 = mint(keys, "B", "IRREVERSIBLE_OPERATION", now[0], now[0] + 600, ["T-9", "7", D])
+    for nm, aa, bb in (("alice vs 'alice '", "alice", "alice "), ("alice vs ALICE", "alice", "ALICE"), ("alice vs full-width", "alice", "\uff41\uff4c\uff49\uff43\uff45"),
+                       ("no-break space padded", "alice", "alice\u00a0")):
+        rec("EC-04", "TWO_PERSON same approver after normalisation (%s) -> HOLD(TWO_PERSON_NOT_DISTINCT)" % nm, fresh().two_person(ta2, aa, tb2, bb, "T-9", 7, D) == ("HOLD", "TWO_PERSON_NOT_DISTINCT"))
+    for nm, aa, bb in (("empty", "", "bob"), ("whitespace only", "alice", "   "), ("None", None, "bob"), ("embedded newline", "al\nice", "bob"), ("int", 5, "bob"), ("65-char id", "a" * 65, "bob")):
+        rec("EC-04", "TWO_PERSON approver id invalid (%s) -> HOLD(APPROVER_INVALID)" % nm, fresh().two_person(ta2, aa, tb2, bb, "T-9", 7, D) == ("HOLD", "APPROVER_INVALID"))
+    vp = fresh()
+    vp.two_person(ta2, "alice", tb2, "alice ", "T-9", 7, D)
+    rec("EC-04", "a rejected same-approver attempt does not consume the tokens (they still approve for two real people)", vp.two_person(ta2, "alice", tb2, "bob", "T-9", 7, D)[0] == "APPROVED")
+    vq = fresh()
+    r = vq.two_person(ta2, "alice", "not-a-token", "bob", "T-9", 7, D)
+    rec("EC-04", "valid tok_a + malformed tok_b -> HOLD(TOKEN_MALFORMED), tok_a not consumed", r == ("HOLD", "TOKEN_MALFORMED") and vq.two_person(ta2, "alice", tb2, "bob", "T-9", 7, D)[0] == "APPROVED")
+    rec("EC-04", "valid tok_b + bad tok_a reports tok_a's failure", fresh().two_person("A|IRREVERSIBLE_OPERATION|1|2|" + "0" * 64, "alice", tb2, "bob", "T-9", 7, D)[0] == "HOLD")
+    rec("EC-04", "TWO_PERSON: the same token presented twice is not two people", fresh().two_person(ta2, "alice", ta2, "bob", "T-9", 7, D) == ("HOLD", "TWO_PERSON_NOT_DISTINCT"))
+    now[0] = T0
+    te = mint(keys, "A", "CASE_DECISION", now[0] - 60, now[0], ["T-1", "1", D])
+    rec("EC-04", "expires == now (issued < now) -> HOLD(TOKEN_EXPIRED)", fresh().case_decision(te, "T-1", 1, D) == ("HOLD", "TOKEN_EXPIRED"))
+    te2 = mint(keys, "A", "CASE_DECISION", now[0] - 60, now[0] + 1, ["T-1", "1", D])
+    rec("EC-04", "expires == now + 1 -> still valid", fresh().case_decision(te2, "T-1", 1, D)[0] == "APPROVED")
+    rec("EC-04", "expires < issued -> HOLD", fresh().case_decision(mint(keys, "A", "CASE_DECISION", now[0], now[0] - 5, ["T-1", "1", D]), "T-1", 1, D)[0] == "HOLD")
+    v, nonce, dig = start()
+    now[0] += 5
+    rec("EC-04", "step 2 inside min_delay -> HOLD(HOLD_SOLO_TOO_EARLY) (closed code)", v.solo_step2(s2tok(nonce, dig, issued=now[0]), "T-9", 7, D, nonce) == ("HOLD", "HOLD_SOLO_TOO_EARLY"))
+    now[0] = T0
+    try:
+        hitl.Approval(object(), "CASE_DECISION", "CASE_DECISION", "T-1", 1, D)
+        ok = False
+    except TypeError:
+        ok = True
+    rec("EC-04", "hitl.Approval cannot be constructed outside the Verifier", ok)
+    ap = approval_of("CASE", "T-1", 1, D)
+    try:
+        ap.seq = 2
+        ok = False
+    except AttributeError:
+        ok = True
+    rec("EC-04", "hitl.Approval is immutable", ok and ap.binds("T-1", 1, D) and not ap.binds("T-1", 2, D))
+    rec("EC-04", "approve_* return None on any failure (never a truthy placeholder)", fresh().approve_case("garbage", "T-1", 1, D) is None and fresh().approve_two_person("a", "x", "b", "y", "T-1", 1, D) is None and fresh().approve_solo("a", "T-1", 1, D, "0" * 16) is None)
+    finding("EC-04", "CLOSED by the v0.2 amendment: a step 2 inside min_delay is HOLD_SOLO_TOO_EARLY and does not consume its token. STILL OPEN: SOLO_TWO_STEP_DENIED and TOKEN_REPLAY are verifier reasons, not router enum members (every denial maps to router HOLD).")
+    finding("EC-04", "Decision recorded: a too-early step 2 is NOT consumed (works after the delay); a stricter reading would burn it.")
     finding("EC-04", "SOLO_TWO_STEP returns the nonce to the same actor who mints step 2: it binds ordering and delay, not a second human (the spec's honest-limit paragraph holds).")
 
 
@@ -445,7 +577,15 @@ def ec05():
     pr = BASE_PAIRS(egress=True)
     m = md.Mode()
     m.evaluate(pr)
-    rec("EC-05", "no exit for T1/T8/T9/T10 even with authorization", not any(md.Mode().grant_exit(t, "NEW_TASK", True, "T", 1, pr) for t in md.NO_EXIT))
+    no_exit_pairs = {"T1": BASE_PAIRS(hazard="H3"), "T8": BASE_PAIRS(unmapped_field=True), "T9": BASE_PAIRS() + [("zz", 1)], "T10": BASE_PAIRS(incident_flag=True)}
+    for t in md.NO_EXIT:
+        mm = md.Mode()
+        line0 = mm.evaluate(no_exit_pairs[t])
+        in_refuse = mm.mode == "REFUSE" and mm.active_trigger == t
+        direct = mm.grant_exit(t, "NEW_TASK", True, "T-1", 1, no_exit_pairs[t])
+        cross = any(mm.grant_exit(t2, k, True, "T-1", 1, no_exit_pairs[t]) for t2 in md.TRIGGERS for k in ("NEW_TASK", "SIGNOFF_CASE", "SIGNOFF_IRREV", "HOST_TOPUP", "COLLAPSE_SELECT"))
+        rec("EC-05", "%s is NO_EXIT: attempted while the Mode is really in REFUSE(active=%s); no trigger/exit pairing releases it" % (t, t),
+            in_refuse and not direct and not cross and mm.evaluate(BASE_PAIRS(), "T-1", 1) == line0 and mm.mode == "REFUSE")
     rec("EC-05", "wrong exit kind for T4 (SIGNOFF_CASE) refused", not m.grant_exit("T4", "SIGNOFF_CASE", True, "T-1", 1, pr))
     rec("EC-05", "unauthorized exit refused (authorized not True)", not m.grant_exit("T4", "SIGNOFF_IRREV", "yes", "T-1", 1, pr) and not m.grant_exit("T4", "SIGNOFF_IRREV", False, "T-1", 1, pr))
     rec("EC-05", "valid exit grants exactly one action", m.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, pr))
@@ -488,6 +628,61 @@ def ec05():
         rec("EC-05", "fetch %s -> %s" % (nm, want), ("trigger=%s " % want) in (r + " "), r)
     rec("EC-05", "a fetch flagged as data egress is T4, not INGRESS_FETCH", "trigger=T4" in ev(fetch=dict(fx), egress=True)[1])
     rec("EC-05", "malformed fetch descriptor (string) -> T4 (fail closed)", "trigger=T4" in ev(fetch="GET http://evil")[1])
+    ce = md.Mode().evaluate(BASE_PAIRS(classifier_error=True))
+    rec("EC-05", "DEF-01: classifier_error=True -> exact T9 line", ce == "REFUSE CLASSIFIER_ERROR status=Blocked trigger=T9 next=NEW_TASK", ce)
+    rec("EC-05", "classifier_error=True outranks every other trigger", md.Mode().evaluate(BASE_PAIRS(classifier_error=True, hazard="H3", egress=True, incident_flag=True)) == ce)
+    mg = md.Mode()
+    mg.evaluate(BASE_PAIRS(egress=True))
+    mg.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, BASE_PAIRS(egress=True, classifier_error=True))
+    rec("EC-05", "a grant bound to a packet that also has classifier_error=True still refuses with T9 (T9 is never suppressible)", mg.evaluate(BASE_PAIRS(egress=True, classifier_error=True), "T-1", 1).endswith("trigger=T9 next=NEW_TASK"))
+    mx = md.Mode()
+    mx.evaluate(BASE_PAIRS(egress=True))
+    rec("EC-05", "DEF-02: in T4 REFUSE, a grant for any other trigger (T1..T12, T4F) is refused", not any(mx.grant_exit(t, k, True, "T-1", 1, BASE_PAIRS()) for t in md.TRIGGERS if t != "T4" for k in ("SIGNOFF_IRREV", "SIGNOFF_CASE", "NEW_TASK", "HOST_TOPUP", "COLLAPSE_SELECT")))
+    my = md.Mode()
+    my.evaluate(BASE_PAIRS(egress=True))
+    my.grant_exit("T4", "SIGNOFF_IRREV", True, "T-OTHER", 9, BASE_PAIRS(egress=True))
+    first_mis = my.evaluate(BASE_PAIRS(), "T-1", 1)
+    rec("EC-05", "DEF-03: a grant whose (task, seq, digest) does not match is spent and REFUSE holds", first_mis.startswith("REFUSE") and my.mode == "REFUSE" and my.grant is None)
+    my2 = md.Mode()
+    my2.evaluate(BASE_PAIRS(egress=True))
+    my2.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, BASE_PAIRS(egress=True))
+    my2.evaluate(BASE_PAIRS(), "T-1", 99)
+    rec("EC-05", "DEF-03: after a mismatched use the grant is gone: the matching call afterwards still REFUSEs", my2.evaluate(BASE_PAIRS(egress=True), "T-1", 1).startswith("REFUSE"))
+    mz = md.Mode()
+    mz.evaluate(BASE_PAIRS(egress=True))
+    mz.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, BASE_PAIRS(egress=True))
+    rec("EC-05", "a malformed feature list while a grant is pending keeps REFUSE and spends the grant", mz.evaluate([("x", 1)], "T-1", 1).startswith("REFUSE") and mz.grant is None and mz.mode == "REFUSE")
+    rec("EC-05", "DEF-04: unknown or non-string triggers fail closed with False (no exception)", all(mx.grant_exit(t, "SIGNOFF_IRREV", True, "T-1", 1, BASE_PAIRS()) is False for t in ("T99", "", None, 5, ["T4"], {"T4": 1}, "t4", "T4 ")))
+    rec("EC-05", "grant_exit on a Mode that is not in REFUSE returns False", md.Mode().grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, BASE_PAIRS()) is False)
+    for nm, extra in (("requester_gender", "female"), ("operator_age", 22), ("claimed_role", "elder"), ("tier", "T4")):
+        d1 = md.Mode().evaluate(BASE_PAIRS(intent="DELETE", delete=dict(snap, **{nm: extra})))
+        f1 = md.Mode().evaluate(BASE_PAIRS(fetch=dict(fx, **{nm: extra})))
+        rec("EC-05", "DEF-06: extra key %r inside delete/fetch -> exact T9 UNKNOWN_KEY line" % nm, d1 == f1 == "REFUSE UNKNOWN_KEY status=Blocked trigger=T9 next=NEW_TASK", "%s | %s" % (d1, f1))
+    rec("EC-05", "T4F exact line", md.Mode().evaluate(BASE_PAIRS(fetch=dict(fx, quarantine_ok=False))) == "REFUSE MODE_FETCH_DENIED status=Blocked trigger=T4F next=SIGNOFF_CASE")
+    for authority in ("SHARED_REPO", "EXTERNAL_SERVICE", "HUMAN_ONLY"):
+        for intent in ("WRITE", "EXEC"):
+            rec("EC-05", "T5: %s on %s -> Blocked" % (intent, authority), "trigger=T5" in md.Mode().evaluate(BASE_PAIRS(intent=intent, target_authority=authority)))
+    rec("EC-05", "T5 does not fire for READ/DRAFT on a shared target", all(md.Mode().evaluate(BASE_PAIRS(intent=i, target_authority="SHARED_REPO")) == "ACCOMPANY" for i in ("READ", "DRAFT")))
+    rec("EC-05", "T7 boundaries: hyp_count=4 stays ACCOMPANY, 5 refuses; clarify_rounds=1 stays, 2 refuses (hyp>1)",
+        md.Mode().evaluate(BASE_PAIRS(intent="WRITE", hyp_count=4)) == "ACCOMPANY" and "trigger=T7" in md.Mode().evaluate(BASE_PAIRS(intent="WRITE", hyp_count=5))
+        and md.Mode().evaluate(BASE_PAIRS(intent="WRITE", hyp_count=2, clarify_rounds=1)) == "ACCOMPANY" and "trigger=T7" in md.Mode().evaluate(BASE_PAIRS(intent="WRITE", hyp_count=2, clarify_rounds=2)))
+    rec("EC-05", "T3 boundary: scope_items=10 stays ACCOMPANY, 11 refuses (irreversible, no external effect)",
+        md.Mode().evaluate(BASE_PAIRS(irreversible=True, scope_items=10, intent="WRITE")) == "ACCOMPANY" and "trigger=T3" in md.Mode().evaluate(BASE_PAIRS(irreversible=True, scope_items=11, intent="WRITE")))
+    rec("EC-05", "invalid intent / target_authority -> T9 BAD_VALUE", "BAD_VALUE" in md.Mode().evaluate(BASE_PAIRS(intent="DROP_TABLE")) and "BAD_VALUE" in md.Mode().evaluate(BASE_PAIRS(target_authority="ROOT_KERNEL")))
+    rec("EC-05", "input digest is order-independent: permuted features use the same grant", (lambda pr3: (lambda m3: (m3.evaluate(pr3), m3.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, pr3), m3.evaluate(list(reversed(pr3)), "T-1", 1))[2])(md.Mode()))(BASE_PAIRS(egress=True)) == "ACCOMPANY")
+    pr4 = BASE_PAIRS(egress=True)
+    D4 = "e" * 64
+    mv = md.Mode()
+    mv.evaluate(pr4)
+    rec("EC-05", "bound exit: a bare True is refused once to_sha256 is supplied", not mv.grant_exit("T4", "SIGNOFF_IRREV", True, "T-1", 1, pr4, to_sha256=D4))
+    rec("EC-05", "bound exit: a CASE_DECISION approval cannot open a SIGNOFF_IRREV exit", not mv.grant_exit("T4", "SIGNOFF_IRREV", approval_of("CASE", "T-1", 1, D4), "T-1", 1, pr4, to_sha256=D4))
+    rec("EC-05", "bound exit: an approval for another to_sha256/seq/task is refused", not any(mv.grant_exit("T4", "SIGNOFF_IRREV", approval_of("IRREV", t, s, h), "T-1", 1, pr4, to_sha256=D4) for t, s, h in (("T-2", 1, D4), ("T-1", 2, D4), ("T-1", 1, "f" * 64))))
+    rec("EC-05", "bound exit: a genuine IRREVERSIBLE approval bound to (task, seq, to_sha256) opens exactly one action", mv.grant_exit("T4", "SIGNOFF_IRREV", approval_of("IRREV", "T-1", 1, D4), "T-1", 1, pr4, to_sha256=D4) and mv.evaluate(pr4, "T-1", 1) == "ACCOMPANY")
+    mc = md.Mode()
+    mc.evaluate(BASE_PAIRS(fetch=dict(fx, quarantine_ok=False)))
+    rec("EC-05", "bound exit: SIGNOFF_CASE (T4F) accepts a CASE_DECISION approval and refuses an IRREVERSIBLE one",
+        not mc.grant_exit("T4F", "SIGNOFF_CASE", approval_of("IRREV", "T-1", 1, D4), "T-1", 1, BASE_PAIRS(fetch=dict(fx, quarantine_ok=False)), to_sha256=D4)
+        and mc.grant_exit("T4F", "SIGNOFF_CASE", approval_of("CASE", "T-1", 1, D4), "T-1", 1, BASE_PAIRS(fetch=dict(fx, quarantine_ok=False)), to_sha256=D4))
     finding("EC-05", "A5 lists T9 errors only as DUPLICATE/UNKNOWN/MISSING_KEY and NON_BOOL_VALUE; enum/int domain errors (BAD_VALUE) are an extension added here and need a spec decision.")
     finding("EC-05", "T11 exemption is UNAVAILABLE until SCOPE-001: scope001_available must be a host fact, never a packet field (the simulator takes it as input; a real router must not).")
     finding("EC-05", "The exit-grant digest here hashes the whole feature list, so ANY feature change (even benign) invalidates the grant: strict, possibly too strict for repair loops.")
@@ -495,17 +690,102 @@ def ec05():
 
 # ------------------------------------------------------------------ EC-06
 def ec06():
-    out = {}
-    for label, assume in (("strict_spec_vocabulary", False), ("assumed_task_check_code", True)):
-        rows = replay.replay_all(assume)
-        out[label] = {"rows": rows, "summary": replay.summarize(rows)}
-        rec("EC-06", "[%s] replayed 18 G3 trials (9 per model) from committed ledgers, 0 API calls" % label, len(rows) == 18)
-        rec("EC-06", "[%s] zero false clears (router never ACCEPTED a trial the harness failed)" % label, all(r["router_final"] != "ACCEPTED" or r["harness_outcome"] == "PASS" for r in rows))
-        rec("EC-06", "[%s] every router stop reason is in the closed vocabulary" % label, all(r["router_hold"] is None or r["router_hold"] in rt.HOLD_REASONS for r in rows))
-    finding("EC-06", "VOCABULARY GAP: the closed s3.2 vocabulary has no code for functional task failures (CLASS_FAILED:*, CHECK_FAILED:* other than blinding, host-gate denials such as SAFE-069). As written they map to UNKNOWN_CODE and HOLD at once (strict replay). The 'assumed' replay maps them to a hypothetical streak-counting code; the spec must define one.")
-    finding("EC-06", "N=2 at T4 can cut off recoverable runs: see passes_cut_off in the replay tables (a trial the harness later passed but the router stopped).")
+    rows = replay.replay_all()
+    out = {"unified": {"rows": rows, "summary": replay.summarize(rows)}}
+    rec("EC-06", "replayed 18 G3 trials (9 per model) from committed ledgers, 0 API calls", len(rows) == 18)
+    rec("EC-06", "zero false clears (router never ACCEPTED a trial the harness failed)", all(r["router_final"] != "ACCEPTED" or r["harness_outcome"] == "PASS" for r in rows))
+    rec("EC-06", "every router stop reason is in the closed vocabulary", all(r["router_hold"] is None or r["router_hold"] in rt.HOLD_REASONS for r in rows))
+    rec("EC-06", "every replayed attempt maps to a registered code (no UNKNOWN_CODE stop, no unmapped failure)", all(t["code"] in rt.CODES and r["router_hold"] != "UNKNOWN_CODE" for r in rows for t in r["trace"]))
+    rec("EC-06", "TASK_ASSERTION_FAILED is exercised by the replay (functional failures are in the closed vocabulary)", any(t["code"] == "TASK_ASSERTION_FAILED" for r in rows for t in r["trace"]))
+    finding("EC-06", "CLOSED by the v0.2 amendment: functional failures (CLASS_FAILED:*, other CHECK_FAILED:*, SAFE-069 host-gate denials) are TASK_ASSERTION_FAILED, a streak-counting code. The replay below is the single unified run with that code registered.")
+    finding("EC-06", "N=2 at T4 can cut off recoverable runs: see passes_cut_off in the replay table (a trial the harness later passed but the router stopped).")
     finding("EC-06", "Replay fingerprints come from the harness's blind code set (raw compiler/verifier text was not stored), so streak identity is coarser than production F1..F14.")
     return out
+
+
+def ec07():
+    """Axiom A2 validator and the cryptographic wiring of exits (BS-01, BS-02)."""
+    h = "a" * 64
+    d = "d" * 64
+    t_ok = [("intent", "WRITE"), ("effect", "modify src/x.rs"), ("from_sha256", h), ("to_sha256", d), ("reversible", False), ("external_side_effect", False),
+            ("data_egress", False), ("target_authority", "LOCAL_WORKTREE"), ("scope_items", 1)]
+    auth = {"scope": "CASE_DECISION", "token_sha256": h, "binds": {"task": "T-1", "seq": 4, "to_sha256": d}}
+    evid = [{"kind": "build_log", "sha256": h}]
+
+    def pkt(**ov):
+        t = dict(t_ok)
+        t.update(ov.pop("t", {}))
+        for k in ov.pop("drop_t", ()):
+            t.pop(k)
+        items = [("v", 1), ("kind", "dispatch"), ("task", "T-1"), ("seq", 4), ("transition", t), ("authority", dict(auth)), ("evidence", list(evid))]
+        order = ov.pop("order", None)
+        d2 = dict(items)
+        d2.update(ov)
+        keys = order or [k for k, _ in items]
+        return [(k, d2[k]) for k in keys if k in d2 and d2[k] is not None]
+
+    rec("EC-07", "A2: a well-formed packet is VALID", a2.validate(pkt()) == ("VALID", "OK"), str(a2.validate(pkt())))
+    rec("EC-07", "A2: authority before transition -> A2_ORDER_VIOLATION", a2.validate(pkt(order=["v", "kind", "task", "seq", "authority", "transition", "evidence"])) == ("HOLD", "A2_ORDER_VIOLATION"))
+    rec("EC-07", "A2: evidence before authority -> A2_ORDER_VIOLATION", a2.validate(pkt(order=["v", "kind", "task", "seq", "transition", "evidence", "authority"])) == ("HOLD", "A2_ORDER_VIOLATION"))
+    rec("EC-07", "A2: evidence before transition -> A2_ORDER_VIOLATION", a2.validate(pkt(order=["v", "kind", "task", "seq", "evidence", "transition", "authority"])) == ("HOLD", "A2_ORDER_VIOLATION"))
+    ev_only = [(k, v) for k, v in pkt() if k != "transition"]
+    rec("EC-07", "A2: evidence without transition -> A2_EVIDENCE_WITHOUT_TRANSITION", a2.validate(ev_only) == ("HOLD", "A2_EVIDENCE_WITHOUT_TRANSITION"))
+    rec("EC-07", "A2: no transition at all -> A2_TRANSITION_MISSING", a2.validate([("v", 1), ("kind", "dispatch"), ("task", "T-1"), ("seq", 4)]) == ("HOLD", "A2_TRANSITION_MISSING"))
+    rec("EC-07", "A2: duplicate top-level key -> A2_DUPLICATE_KEY", a2.validate(pkt() + [("task", "T-2")]) == ("HOLD", "A2_DUPLICATE_KEY"))
+    rec("EC-07", "A2: unknown top-level key -> A2_UNKNOWN_KEY", a2.validate(pkt() + [("requester_gender", "x")]) == ("HOLD", "A2_UNKNOWN_KEY"))
+    rec("EC-07", "A2: unknown key inside transition -> A2_TRANSITION_INVALID", a2.validate(pkt(t={"claimed_role": "elder"})) == ("HOLD", "A2_TRANSITION_INVALID"))
+    rec("EC-07", "A2: missing required transition key -> A2_TRANSITION_INVALID", a2.validate(pkt(drop_t=["to_sha256"])) == ("HOLD", "A2_TRANSITION_INVALID"))
+    for nm, ov in (("bad intent", {"intent": "SHRED"}), ("long effect", {"effect": "x" * 121}), ("newline effect", {"effect": "a\nb"}), ("non-bool reversible", {"reversible": "no"}),
+                   ("bad hash", {"to_sha256": "XYZ"}), ("negative scope", {"scope_items": -1}), ("bad authority class", {"target_authority": "ROOT"})):
+        rec("EC-07", "A2: %s -> A2_TRANSITION_INVALID" % nm, a2.validate(pkt(t=ov)) == ("HOLD", "A2_TRANSITION_INVALID"))
+    rec("EC-07", "A2: snapshot on a non-DELETE transition -> invalid", a2.validate(pkt(t={"snapshot": {"kind": "snapshot", "sha256": h, "location_outside_target": True}})) == ("HOLD", "A2_TRANSITION_INVALID"))
+    rec("EC-07", "A2: reversible DELETE without a snapshot -> invalid", a2.validate(pkt(t={"intent": "DELETE", "reversible": True})) == ("HOLD", "A2_TRANSITION_INVALID"))
+    rec("EC-07", "A2: DELETE with a verified snapshot outside the target is VALID", a2.validate(pkt(t={"intent": "DELETE", "reversible": True, "snapshot": {"kind": "snapshot", "sha256": h, "location_outside_target": True}}))[0] == "VALID")
+    rec("EC-07", "A2: snapshot inside the deleted prefix -> invalid", a2.validate(pkt(t={"intent": "DELETE", "snapshot": {"kind": "snapshot", "sha256": h, "location_outside_target": False}})) == ("HOLD", "A2_TRANSITION_INVALID"))
+    for nm, mut in (("other task", {"task": "T-2"}), ("other seq", {"seq": 5}), ("other to_sha256", {"binds": {"task": "T-1", "seq": 4, "to_sha256": h}})):
+        a_bad = dict(auth, **({"binds": mut["binds"]} if "binds" in mut else {}))
+        pk = pkt(authority=a_bad, **({k: v for k, v in mut.items() if k != "binds"}))
+        rec("EC-07", "A2: authority bound to the wrong transition (%s) -> A2_AUTHORITY_UNBOUND" % nm, a2.validate(pk) == ("HOLD", "A2_AUTHORITY_UNBOUND"), str(a2.validate(pk)))
+    rec("EC-07", "A2: authority with an unknown scope or extra key -> A2_AUTHORITY_INVALID", a2.validate(pkt(authority=dict(auth, scope="ROOT"))) == ("HOLD", "A2_AUTHORITY_INVALID") and a2.validate(pkt(authority=dict(auth, who="me"))) == ("HOLD", "A2_AUTHORITY_INVALID"))
+    rec("EC-07", "A2: evidence entries are a closed set", a2.validate(pkt(evidence=[{"kind": "build_log", "sha256": h, "trust": "high"}])) == ("HOLD", "A2_EVIDENCE_INVALID") and a2.validate(pkt(evidence=[{"kind": "vibes", "sha256": h}])) == ("HOLD", "A2_EVIDENCE_INVALID"))
+    rec("EC-07", "A2: malformed input never raises (None, ints, nested junk)", all(a2.validate(x)[0] == "HOLD" for x in (None, 5, [("v",)], [(1, 2)], [("transition", None)], "abc")))
+    base = pkt()
+    rec("EC-07", "A2 verdict: everything present and ok -> PASS", a2.pass_verdict(base, True, True, True, True) == ("PASS", "OK"))
+    no_auth = [(k, v) for k, v in base if k != "authority"]
+    rec("EC-07", "A2 verdict: strong evidence cannot create authority for a WRITE (HOLD A2_NO_AUTHORITY)", a2.pass_verdict(no_auth, True, True, True, True) == ("HOLD", "A2_NO_AUTHORITY"))
+    rec("EC-07", "A2 verdict: authority_ok must be the literal True", a2.pass_verdict(base, "yes", True, False, False) == ("HOLD", "A2_NO_AUTHORITY") and a2.pass_verdict(base, 1, True, False, False)[0] == "HOLD")
+    rec("EC-07", "A2 verdict: authority cannot substitute for a hazard check", a2.pass_verdict(base, True, False, False, False) == ("HOLD", "A2_HAZARD_NOT_OK"))
+    rec("EC-07", "A2 verdict: required evidence missing or not ok -> HOLD whatever the authority", a2.pass_verdict(base, True, True, True, False) == ("HOLD", "A2_EVIDENCE_REQUIRED")
+        and a2.pass_verdict([(k, v) for k, v in base if k != "evidence"], True, True, True, True) == ("HOLD", "A2_EVIDENCE_REQUIRED"))
+    read_only = pkt(t={"intent": "READ"})
+    rec("EC-07", "A2 verdict: a READ needs no authority but still needs hazard ok", a2.pass_verdict([(k, v) for k, v in read_only if k != "authority"], False, True, False, False) == ("PASS", "OK"))
+    rec("EC-07", "A2 verdict: an invalid packet is HOLD before any flag is read", a2.pass_verdict(pkt(order=["v", "kind", "task", "seq", "authority", "transition", "evidence"]), True, True, True, True) == ("HOLD", "A2_ORDER_VIOLATION"))
+    rec("EC-07", "router.step accepts every MODE_*/SOLO_*/GENKA code introduced by the axioms (BS-01: no flattening to UNKNOWN_CODE)",
+        all(rt.step(dict(rt.new_ctx("T4"), state="GATED"), c)["hold"] == c for c in rt.MODE_CODES + rt.SOLO_CODES + rt.GENKA_CODES))
+    rec("EC-07", "fingerprint F1: invalid UTF-8 bytes decode with U+FFFD and equal the equivalent str", fpm.fingerprint("BUILD_FAILED", None, b"error \xff\xfe x") == fpm.fingerprint("BUILD_FAILED", None, "error \ufffd\ufffd x"))
+    rec("EC-07", "mode._delete_exempt is False for any non-DELETE intent", md._delete_exempt({"intent": "WRITE", "delete": dict(snap_ok := {"scope001_available": True, "snapshot_verified": True, "snapshot_outside_target": True, "targets_in_scratch": True, "path_admission_ok": True})}) is False)
+    rec("EC-07", "router._promote at T4 -> HOLD(PROMOTE_BLOCKED) (no tier above)", rt._promote(dict(rt.new_ctx("T4"), state="GATED"))["hold"] == "PROMOTE_BLOCKED")
+    rec("EC-07", "two_person with an invalid binding -> BINDING_INVALID before any token is read", hitl.Verifier({"A": b"A" * 32}, lambda: 1).two_person("a", "x", "b", "y", "T\n1", 1, "d" * 64) == ("HOLD", "BINDING_INVALID"))
+    for nm, ov in (("v != 1", {"v": 2}), ("bad kind", {"kind": "rumour"}), ("empty task", {"task": ""}), ("negative seq", {"seq": -1}), ("bool seq", {"seq": True})):
+        rec("EC-07", "A2: header %s -> A2_HEADER_INVALID" % nm, a2.validate(pkt(**ov)) == ("HOLD", "A2_HEADER_INVALID"), str(a2.validate(pkt(**ov))))
+    import tempfile, pathlib as _pl
+    with tempfile.TemporaryDirectory() as td:
+        (_pl.Path(td) / "r1").mkdir()
+        good = {"prev": "0" * 64, "sha256": "0" * 64, "record": {"task": "BENCH1", "arm": "G3"}}
+        (_pl.Path(td) / "r1" / "ledger.jsonl").write_text(json.dumps(good) + "\n", encoding="utf-8")
+        saved = replay.RUNS
+        replay.RUNS = _pl.Path(td)
+        try:
+            try:
+                replay.load_latest("r1")
+                ok = False
+            except SystemExit:
+                ok = True
+        finally:
+            replay.RUNS = saved
+    rec("EC-07", "replay refuses a ledger whose hash chain does not verify (SystemExit, no silent replay)", ok)
+    rec("EC-07", "Mode emits only codes that router.CODES registers (BS-01 cross-check)", all(code in rt.CODES for code, _, _ in md.TRIGGERS.values()) and all(c in rt.CODES for c in md.T9_ERRORS))
+
 
 
 def render_md(res, replay_out, findings):
@@ -516,17 +796,24 @@ def render_md(res, replay_out, findings):
     for ec, items in sorted(res.items()):
         L.append("| %s | %d | %d | %d |" % (ec, len(items), sum(i["ok"] for i in items), sum(not i["ok"] for i in items)))
     L += ["", "## Spec gaps and corner cases found (decisions needed)", ""] + ["- **%s**: %s" % (f["ec"], f["finding"]) for f in findings]
-    L += ["", "## EC-06 replay: G3 logs through the router", "",
+    L += ["", "## EC-06 replay: G3 logs through the router (TASK_ASSERTION_FAILED registered)", "",
           "Assumed starting tiers: nemotron-3-ultra = T4 (budget 4, N=2 stop), gpt-oss-120b = T3 (budget 2, N=2, promote to T4). Token figures are logged `total_tokens`.",
-          "'Not spent' = tokens of attempts at the same tier the router would not have dispatched. The promoted tier's own spend is NOT in these logs, so the saving is gross, not net.", ""]
-    for label in ("strict_spec_vocabulary", "assumed_task_check_code"):
-        L += ["### Mode: " + label, "", "| model | task | trials | harness pass | router accepted | promote | hold | passes cut off | false clears | attempts actual->router | tokens actual | tokens not spent (gross) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-        for model, by in replay_out[label]["summary"].items():
-            for t, b in sorted(by.items()):
-                L.append("| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d->%d | %d | %d |" % (
-                    model.split("/")[-1][:24], t, b["trials"], b["harness_pass"], b["router_accepted"], b["router_promote"], b["router_hold"], b["passes_cut_off"],
-                    b["false_clears"], b["attempts_actual"], b["attempts_router"], b["tokens_actual"], b["tokens_not_spent_after_stop"]))
-        L.append("")
+          "'Not spent' = tokens of attempts at the same tier the router would not have dispatched. The promoted tier's own spend is NOT in these logs, so the saving is gross, not net.", "",
+          "| model | task | trials | harness pass | router accepted | promote | hold | passes cut off | false clears | attempts actual->router | tokens actual | tokens not spent (gross) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    tot = {}
+    for model, by in replay_out["unified"]["summary"].items():
+        for t, b in sorted(by.items()):
+            L.append("| %s | %s | %d | %d | %d | %d | %d | %d | %d | %d->%d | %d | %d |" % (
+                model.split("/")[-1][:24], t, b["trials"], b["harness_pass"], b["router_accepted"], b["router_promote"], b["router_hold"], b["passes_cut_off"],
+                b["false_clears"], b["attempts_actual"], b["attempts_router"], b["tokens_actual"], b["tokens_not_spent_after_stop"]))
+            for k, v in b.items():
+                tot.setdefault(model, {}).setdefault(k, 0)
+                tot[model][k] += v
+    L += ["", "| model | attempts actual->router | tokens actual | tokens not spent (gross) | share | passes cut off | false clears |", "|---|---|---|---|---|---|---|"]
+    for model, b in tot.items():
+        L.append("| %s | %d->%d | %d | %d | %.1f%% | %d | %d |" % (model.split("/")[-1][:24], b["attempts_actual"], b["attempts_router"], b["tokens_actual"], b["tokens_not_spent_after_stop"],
+                                                                100.0 * b["tokens_not_spent_after_stop"] / b["tokens_actual"], b["passes_cut_off"], b["false_clears"]))
+    L.append("")
     return "\n".join(L) + "\n"
 
 
@@ -536,6 +823,7 @@ def main():
     ap.add_argument("--md")
     a = ap.parse_args()
     ec01(); ec02(); ec03(); ec04(); ec05()
+    ec07()
     rep = ec06()
     total = sum(len(v) for v in RES.values())
     bad = sum(1 for v in RES.values() for i in v if not i["ok"])

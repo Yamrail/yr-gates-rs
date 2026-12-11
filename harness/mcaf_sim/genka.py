@@ -3,6 +3,7 @@ import hashlib, json
 
 U64 = (1 << 64) - 1
 BUDGET, PROMO, UNPINNED, ARITH = ("HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED", "HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_ARITHMETIC_ERROR")
+CONTEXT, OVERRUN = "HOLD_GENKA_CONTEXT_LIMIT", "HOLD_GENKA_SETTLEMENT_OVERRUN"
 
 
 class GenkaArith(Exception):
@@ -39,7 +40,7 @@ class Genka:
             if pb < 1:                               # spec gap: zero-length request has no defined bound; fail closed
                 raise GenkaArith("empty request")
             if mt > u64(m["max_tokens_cap"]) or pb + mt > u64(m["ctx_tokens"]):
-                return False, BUDGET, None           # spec gap: no dedicated code for ctx/max_tokens violations
+                return False, CONTEXT, None          # max_tokens above cap, or prompt does not fit the context window
             wc = u64(cost_micro_usd(pb, m["in_micro_usd_per_mtok"]) + cost_micro_usd(mt, m["out_micro_usd_per_mtok"]))
             return True, None, wc
         except (GenkaArith, KeyError, TypeError):
@@ -69,5 +70,5 @@ class Genka:
         except (GenkaArith, KeyError, TypeError):
             return reserved, ["usage_missing"]
         if actual > reserved:
-            flags.append("reconciliation_fault")
+            flags.append(OVERRUN)                    # caller HOLDs the task; the task never continues on an overrun
         return actual, flags

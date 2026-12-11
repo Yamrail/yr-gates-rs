@@ -2,7 +2,7 @@
  "results": {
   "EC-01": [
    {
-    "name": "Cartesian (State x Code) x 3 base contexts: 1176 pairs deterministic, non-mutating, total, closed-vocabulary, match independent oracle",
+    "name": "Cartesian (State x Code) x 3 base contexts: 2184 pairs deterministic, non-mutating, total, closed-vocabulary, match independent oracle",
     "ok": true,
     "detail": ""
    },
@@ -53,6 +53,71 @@
    },
    {
     "name": "global_left reaching 0 is treated like tier_left==0 (tighter wins) -> promote",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "router.CODES equals the independent literal vocabulary (nothing missing, nothing extra)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TASK_ASSERTION_FAILED, HOLD_GENKA_CONTEXT_LIMIT, HOLD_GENKA_SETTLEMENT_OVERRUN, HOLD_SOLO_TOO_EARLY are registered closed codes",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "REPAIR_BUDGET_EXHAUSTED at T4 -> HOLD(HOLD_PROMOTE_EXHAUSTED): no tier above",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "REPAIR_BUDGET_EXHAUSTED with promos=2 -> HOLD(PROMOTE_BLOCKED) (router.py promotion-blocked branch)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "REPAIR_BUDGET_EXHAUSTED with the next breaker open -> HOLD(PROMOTE_BLOCKED)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "REPAIR_BUDGET_EXHAUSTED at T3 with budget for promotion -> PROMOTE to T4 (promos 0->1)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "every GENKA/MODE/SOLO code holds under its own name at every tier, never promotes",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume on AWAIT_HITL_IRREVERSIBLE (unbound ctx): only the literal True releases; False/None/'yes'/1/[]/{} do not",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume on a transition-bound ctx: a bare True is refused (no boolean bypass)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume on a transition-bound ctx: a verified IRREVERSIBLE approval for exactly (task, seq, to_sha256) releases it",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume refuses approvals for another task, seq, to_sha256, or of CASE_DECISION scope",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume never clears HARNESS_FAULT or any GENKA hold, whatever the approval",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "resume on a non-HOLD context is a no-op",
     "ok": true,
     "detail": ""
    }
@@ -114,6 +179,21 @@
     "detail": ""
    },
    {
+    "name": "TASK_ASSERTION_FAILED is streak-counting: first -> REPAIR (streak 1), second identical -> PROMOTE",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TASK_ASSERTION_FAILED then BUILD_FAILED with the same fingerprint: different code resets the streak (T4: budget 4->2, REPAIR)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "streak-excluded codes (HARNESS_FAULT, HOLD_GENKA_*, MODE_*, SOLO_*) neither increment nor reset an active streak and never promote",
+    "ok": true,
+    "detail": ""
+   },
+   {
     "name": "PROVIDER_ERROR 429: no attempt consumed, streak untouched, redispatch same tier",
     "ok": true,
     "detail": ""
@@ -150,6 +230,121 @@
    },
    {
     "name": "HOLD_GENKA_ARITHMETIC_ERROR -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "HOLD_GENKA_CONTEXT_LIMIT -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "HOLD_GENKA_SETTLEMENT_OVERRUN -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T1_HAZARD_H3 -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T2_IRREV_EXTERNAL -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T3_IRREV_SCOPE -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T4_EGRESS -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_FETCH_DENIED -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T5_AUTHORITY -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T7_AMBIGUITY_UNRESOLVED -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T8_UNMAPPED_FIELD -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_T11_DELETE_INTENT -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_SELECTION_NOT_HUMAN -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MODE_UNMAPPED_TRANSITION -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TRIPWIRE_TRIPPED -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "EMPTY_RISK_SET -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "CLASSIFIER_ERROR -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DUPLICATE_KEY -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "UNKNOWN_KEY -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "MISSING_KEY -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "NON_BOOL_VALUE -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "BAD_VALUE -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "SOLO_KEY_REUSE -> HOLD, streak/budget untouched",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "HOLD_SOLO_TOO_EARLY -> HOLD, streak/budget untouched",
     "ok": true,
     "detail": ""
    },
@@ -326,12 +521,12 @@
     "detail": ""
    },
    {
-    "name": "max_tokens above cap -> HOLD (GAP: implemented HOLD_GENKA_BUDGET_EXCEEDED)",
+    "name": "max_tokens above cap -> HOLD_GENKA_CONTEXT_LIMIT",
     "ok": true,
     "detail": ""
    },
    {
-    "name": "prompt bytes + max_tokens above ctx_tokens -> HOLD",
+    "name": "prompt bytes + max_tokens above ctx_tokens -> HOLD_GENKA_CONTEXT_LIMIT",
     "ok": true,
     "detail": ""
    },
@@ -386,6 +581,36 @@
     "detail": ""
    },
    {
+    "name": "precheck propagates a worst_case failure (context/max_tokens) without reading host balances",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "precheck propagates RATE_UNPINNED for an unknown model",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "precheck with a non-integer host balance -> ARITHMETIC_ERROR",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "valid prompt_tokens but bad completion_tokens settles at the reserve + usage_missing",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "settle for a model missing from the table falls back to the reserve + usage_missing",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "every GENKA hold code is a registered router code and holds under its own name",
+    "ok": true,
+    "detail": ""
+   },
+   {
     "name": "missing/invalid usage (None) settles at worst-case reserve + usage_missing",
     "ok": true,
     "detail": ""
@@ -421,7 +646,7 @@
     "detail": ""
    },
    {
-    "name": "usage above the reserve flagged reconciliation_fault, settled at actual",
+    "name": "usage above the reserve is flagged HOLD_GENKA_SETTLEMENT_OVERRUN and settled at actual",
     "ok": true,
     "detail": ""
    },
@@ -533,17 +758,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'truncated last char') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (truncated mid) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'truncated mid') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -553,17 +768,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'trailing delimiter') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (trailing newline) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'trailing newline') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -573,17 +778,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'trailing NUL') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (leading space) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'leading space') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -593,17 +788,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'trailing space') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (extra field) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'extra field') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -613,17 +798,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'uppercase mac') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (zero mac) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'zero mac') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -633,17 +808,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'scope swapped') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (unknown key id) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'unknown key id') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -653,17 +818,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'empty') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (None) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'None') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -673,17 +828,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'int') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (mac duplicated) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'mac duplicated') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -693,17 +838,7 @@
     "detail": ""
    },
    {
-    "name": "(control for 'embedded newline') the unforged token is accepted by the same setup",
-    "ok": true,
-    "detail": ""
-   },
-   {
     "name": "forged step-2 token (unicode lookalike key) -> HOLD, no exception",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "(control for 'unicode lookalike key') the unforged token is accepted by the same setup",
     "ok": true,
     "detail": ""
    },
@@ -713,7 +848,7 @@
     "detail": ""
    },
    {
-    "name": "(control for '64k blob') the unforged token is accepted by the same setup",
+    "name": "control: the unforged step-2 token is accepted by the same setup the forgeries ran against",
     "ok": true,
     "detail": ""
    },
@@ -774,6 +909,291 @@
    },
    {
     "name": "key shorter than 16 bytes refused at construction",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "length-prefixed MAC: ['T-1\\n1','2','x'] and ['T-1','1','2\\nx'] no longer share a preimage",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='a\\nb' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='a\\nb' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='a\\rb' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='a\\rb' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='a\\x00b' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='a\\x00b' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='a|b' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='a|b' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='None' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='None' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='5' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='5' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "case_decision rejects task='xxxxxxxxxxxx' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "solo_step1 rejects cost_summary='xxxxxxxxxxxx' as BINDING_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'AAAAAAAAAA' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'aaaaaaaaaa' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'aaaaaaaaaa' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'gggggggggg' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'None' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field '5' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hash field 'aaaaaaaaaa' must be lowercase hex64",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq=-1 is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq=True is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq='1' is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq=1.0 is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq=None is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "seq=10000000000000 is not an acceptable sequence number",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='zz' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='0000000000' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='0000000000' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='ABCDEF0123' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='None' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "nonce_used='0000000000' must be lowercase hex16",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON same approver after normalisation (alice vs 'alice ') -> HOLD(TWO_PERSON_NOT_DISTINCT)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON same approver after normalisation (alice vs ALICE) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON same approver after normalisation (alice vs full-width) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON same approver after normalisation (no-break space padded) -> HOLD(TWO_PERSON_NOT_DISTINCT)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (empty) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (whitespace only) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (None) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (embedded newline) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (int) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON approver id invalid (65-char id) -> HOLD(APPROVER_INVALID)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "a rejected same-approver attempt does not consume the tokens (they still approve for two real people)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "valid tok_a + malformed tok_b -> HOLD(TOKEN_MALFORMED), tok_a not consumed",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "valid tok_b + bad tok_a reports tok_a's failure",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "TWO_PERSON: the same token presented twice is not two people",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "expires == now (issued < now) -> HOLD(TOKEN_EXPIRED)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "expires == now + 1 -> still valid",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "expires < issued -> HOLD",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "step 2 inside min_delay -> HOLD(HOLD_SOLO_TOO_EARLY) (closed code)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hitl.Approval cannot be constructed outside the Verifier",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "hitl.Approval is immutable",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "approve_* return None on any failure (never a truthy placeholder)",
     "ok": true,
     "detail": ""
    }
@@ -980,7 +1400,22 @@
     "detail": ""
    },
    {
-    "name": "no exit for T1/T8/T9/T10 even with authorization",
+    "name": "T1 is NO_EXIT: attempted while the Mode is really in REFUSE(active=T1); no trigger/exit pairing releases it",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T8 is NO_EXIT: attempted while the Mode is really in REFUSE(active=T8); no trigger/exit pairing releases it",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T9 is NO_EXIT: attempted while the Mode is really in REFUSE(active=T9); no trigger/exit pairing releases it",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T10 is NO_EXIT: attempted while the Mode is really in REFUSE(active=T10); no trigger/exit pairing releases it",
     "ok": true,
     "detail": ""
    },
@@ -1133,36 +1568,413 @@
     "name": "malformed fetch descriptor (string) -> T4 (fail closed)",
     "ok": true,
     "detail": ""
+   },
+   {
+    "name": "DEF-01: classifier_error=True -> exact T9 line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "classifier_error=True outranks every other trigger",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "a grant bound to a packet that also has classifier_error=True still refuses with T9 (T9 is never suppressible)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-02: in T4 REFUSE, a grant for any other trigger (T1..T12, T4F) is refused",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-03: a grant whose (task, seq, digest) does not match is spent and REFUSE holds",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-03: after a mismatched use the grant is gone: the matching call afterwards still REFUSEs",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "a malformed feature list while a grant is pending keeps REFUSE and spends the grant",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-04: unknown or non-string triggers fail closed with False (no exception)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "grant_exit on a Mode that is not in REFUSE returns False",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-06: extra key 'requester_gender' inside delete/fetch -> exact T9 UNKNOWN_KEY line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-06: extra key 'operator_age' inside delete/fetch -> exact T9 UNKNOWN_KEY line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-06: extra key 'claimed_role' inside delete/fetch -> exact T9 UNKNOWN_KEY line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "DEF-06: extra key 'tier' inside delete/fetch -> exact T9 UNKNOWN_KEY line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T4F exact line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: WRITE on SHARED_REPO -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: EXEC on SHARED_REPO -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: WRITE on EXTERNAL_SERVICE -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: EXEC on EXTERNAL_SERVICE -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: WRITE on HUMAN_ONLY -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5: EXEC on HUMAN_ONLY -> Blocked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T5 does not fire for READ/DRAFT on a shared target",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T7 boundaries: hyp_count=4 stays ACCOMPANY, 5 refuses; clarify_rounds=1 stays, 2 refuses (hyp>1)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "T3 boundary: scope_items=10 stays ACCOMPANY, 11 refuses (irreversible, no external effect)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "invalid intent / target_authority -> T9 BAD_VALUE",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "input digest is order-independent: permuted features use the same grant",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "bound exit: a bare True is refused once to_sha256 is supplied",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "bound exit: a CASE_DECISION approval cannot open a SIGNOFF_IRREV exit",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "bound exit: an approval for another to_sha256/seq/task is refused",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "bound exit: a genuine IRREVERSIBLE approval bound to (task, seq, to_sha256) opens exactly one action",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "bound exit: SIGNOFF_CASE (T4F) accepts a CASE_DECISION approval and refuses an IRREVERSIBLE one",
+    "ok": true,
+    "detail": ""
+   }
+  ],
+  "EC-07": [
+   {
+    "name": "A2: a well-formed packet is VALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: authority before transition -> A2_ORDER_VIOLATION",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: evidence before authority -> A2_ORDER_VIOLATION",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: evidence before transition -> A2_ORDER_VIOLATION",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: evidence without transition -> A2_EVIDENCE_WITHOUT_TRANSITION",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: no transition at all -> A2_TRANSITION_MISSING",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: duplicate top-level key -> A2_DUPLICATE_KEY",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: unknown top-level key -> A2_UNKNOWN_KEY",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: unknown key inside transition -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: missing required transition key -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: bad intent -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: long effect -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: newline effect -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: non-bool reversible -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: bad hash -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: negative scope -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: bad authority class -> A2_TRANSITION_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: snapshot on a non-DELETE transition -> invalid",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: reversible DELETE without a snapshot -> invalid",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: DELETE with a verified snapshot outside the target is VALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: snapshot inside the deleted prefix -> invalid",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: authority bound to the wrong transition (other task) -> A2_AUTHORITY_UNBOUND",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: authority bound to the wrong transition (other seq) -> A2_AUTHORITY_UNBOUND",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: authority bound to the wrong transition (other to_sha256) -> A2_AUTHORITY_UNBOUND",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: authority with an unknown scope or extra key -> A2_AUTHORITY_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: evidence entries are a closed set",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: malformed input never raises (None, ints, nested junk)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: everything present and ok -> PASS",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: strong evidence cannot create authority for a WRITE (HOLD A2_NO_AUTHORITY)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: authority_ok must be the literal True",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: authority cannot substitute for a hazard check",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: required evidence missing or not ok -> HOLD whatever the authority",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: a READ needs no authority but still needs hazard ok",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2 verdict: an invalid packet is HOLD before any flag is read",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "router.step accepts every MODE_*/SOLO_*/GENKA code introduced by the axioms (BS-01: no flattening to UNKNOWN_CODE)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "fingerprint F1: invalid UTF-8 bytes decode with U+FFFD and equal the equivalent str",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "mode._delete_exempt is False for any non-DELETE intent",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "router._promote at T4 -> HOLD(PROMOTE_BLOCKED) (no tier above)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "two_person with an invalid binding -> BINDING_INVALID before any token is read",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: header v != 1 -> A2_HEADER_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: header bad kind -> A2_HEADER_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: header empty task -> A2_HEADER_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: header negative seq -> A2_HEADER_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "A2: header bool seq -> A2_HEADER_INVALID",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "replay refuses a ledger whose hash chain does not verify (SystemExit, no silent replay)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "Mode emits only codes that router.CODES registers (BS-01 cross-check)",
+    "ok": true,
+    "detail": ""
    }
   ],
   "EC-06": [
    {
-    "name": "[strict_spec_vocabulary] replayed 18 G3 trials (9 per model) from committed ledgers, 0 API calls",
+    "name": "replayed 18 G3 trials (9 per model) from committed ledgers, 0 API calls",
     "ok": true,
     "detail": ""
    },
    {
-    "name": "[strict_spec_vocabulary] zero false clears (router never ACCEPTED a trial the harness failed)",
+    "name": "zero false clears (router never ACCEPTED a trial the harness failed)",
     "ok": true,
     "detail": ""
    },
    {
-    "name": "[strict_spec_vocabulary] every router stop reason is in the closed vocabulary",
+    "name": "every router stop reason is in the closed vocabulary",
     "ok": true,
     "detail": ""
    },
    {
-    "name": "[assumed_task_check_code] replayed 18 G3 trials (9 per model) from committed ledgers, 0 API calls",
+    "name": "every replayed attempt maps to a registered code (no UNKNOWN_CODE stop, no unmapped failure)",
     "ok": true,
     "detail": ""
    },
    {
-    "name": "[assumed_task_check_code] zero false clears (router never ACCEPTED a trial the harness failed)",
-    "ok": true,
-    "detail": ""
-   },
-   {
-    "name": "[assumed_task_check_code] every router stop reason is in the closed vocabulary",
+    "name": "TASK_ASSERTION_FAILED is exercised by the replay (functional failures are in the closed vocabulary)",
     "ok": true,
     "detail": ""
    }
@@ -1179,7 +1991,7 @@
   },
   {
    "ec": "EC-01",
-   "finding": "s3.8 'REPAIR_BUDGET_EXHAUSTED ... else HOLD' names no reason: implemented HOLD_BB_EXHAUSTED at T4, PROMOTE_BLOCKED otherwise."
+   "finding": "CLOSED by the v0.2 amendment: the REPAIR_BUDGET_EXHAUSTED 'else HOLD' row now names HOLD_PROMOTE_EXHAUSTED (no tier above) and PROMOTE_BLOCKED (promotion cap reached or next breaker open); the red-team suite pins PROMOTE_BLOCKED for promos=2."
   },
   {
    "ec": "EC-01",
@@ -1187,7 +1999,7 @@
   },
   {
    "ec": "EC-02",
-   "finding": "Spec ambiguity: whether an excluded code (PROVIDER_ERROR, HARNESS_FAULT, HOLD_GENKA_*) RESETS the streak is unstated; implemented as transparent and tested (A, PROVIDER_ERROR, A promotes)."
+   "finding": "CLOSED by the v0.2 amendment: streak-excluded codes (PROVIDER_ERROR, HARNESS_FAULT, HOLD_GENKA_*, MODE_*) neither increment nor reset an active capability streak; tested for every excluded code (interleaving and mid-streak)."
   },
   {
    "ec": "EC-02",
@@ -1203,7 +2015,7 @@
   },
   {
    "ec": "EC-03",
-   "finding": "s3.7 gives no closed code for max_tokens/ctx violations, a zero-length request, or usage above reserve. Implemented HOLD_GENKA_BUDGET_EXCEEDED / HOLD_GENKA_ARITHMETIC_ERROR / flag only; the spec needs explicit codes."
+   "finding": "CLOSED by the v0.2 amendment: max_tokens/ctx violations -> HOLD_GENKA_CONTEXT_LIMIT, usage above the reserve -> HOLD_GENKA_SETTLEMENT_OVERRUN. STILL OPEN: a zero-length request has no named code (implemented HOLD_GENKA_ARITHMETIC_ERROR)."
   },
   {
    "ec": "EC-03",
@@ -1211,11 +2023,11 @@
   },
   {
    "ec": "EC-04",
-   "finding": "s3.9 names no reason code for step-2 failures other than SOLO_KEY_REUSE: implemented SOLO_TWO_STEP_DENIED / TOKEN_REPLAY (outside the s3.2 enum); every denial maps to router HOLD."
+   "finding": "CLOSED by the v0.2 amendment: a step 2 inside min_delay is HOLD_SOLO_TOO_EARLY and does not consume its token. STILL OPEN: SOLO_TWO_STEP_DENIED and TOKEN_REPLAY are verifier reasons, not router enum members (every denial maps to router HOLD)."
   },
   {
    "ec": "EC-04",
-   "finding": "s3.9 does not say whether a too-early step 2 consumes its token: implemented as NOT consumed (works after the delay); a stricter reading would burn it."
+   "finding": "Decision recorded: a too-early step 2 is NOT consumed (works after the delay); a stricter reading would burn it."
   },
   {
    "ec": "EC-04",
@@ -1235,11 +2047,11 @@
   },
   {
    "ec": "EC-06",
-   "finding": "VOCABULARY GAP: the closed s3.2 vocabulary has no code for functional task failures (CLASS_FAILED:*, CHECK_FAILED:* other than blinding, host-gate denials such as SAFE-069). As written they map to UNKNOWN_CODE and HOLD at once (strict replay). The 'assumed' replay maps them to a hypothetical streak-counting code; the spec must define one."
+   "finding": "CLOSED by the v0.2 amendment: functional failures (CLASS_FAILED:*, other CHECK_FAILED:*, SAFE-069 host-gate denials) are TASK_ASSERTION_FAILED, a streak-counting code. The replay below is the single unified run with that code registered."
   },
   {
    "ec": "EC-06",
-   "finding": "N=2 at T4 can cut off recoverable runs: see passes_cut_off in the replay tables (a trial the harness later passed but the router stopped)."
+   "finding": "N=2 at T4 can cut off recoverable runs: see passes_cut_off in the replay table (a trial the harness later passed but the router stopped)."
   },
   {
    "ec": "EC-06",
@@ -1247,91 +2059,7 @@
   }
  ],
  "replay": {
-  "strict_spec_vocabulary": {
-   "nvidia/nemotron-3-ultra-550b-a55b:free": {
-    "BENCH1": {
-     "trials": 3,
-     "attempts_actual": 6,
-     "attempts_router": 4,
-     "tokens_actual": 65234,
-     "tokens_not_spent_after_stop": 23696,
-     "harness_pass": 3,
-     "router_accepted": 2,
-     "router_promote": 0,
-     "router_hold": 1,
-     "passes_cut_off": 1,
-     "false_clears": 0
-    },
-    "BENCH2": {
-     "trials": 3,
-     "attempts_actual": 4,
-     "attempts_router": 4,
-     "tokens_actual": 106383,
-     "tokens_not_spent_after_stop": 0,
-     "harness_pass": 3,
-     "router_accepted": 3,
-     "router_promote": 0,
-     "router_hold": 0,
-     "passes_cut_off": 0,
-     "false_clears": 0
-    },
-    "BENCH3": {
-     "trials": 3,
-     "attempts_actual": 11,
-     "attempts_router": 6,
-     "tokens_actual": 199174,
-     "tokens_not_spent_after_stop": 96464,
-     "harness_pass": 1,
-     "router_accepted": 1,
-     "router_promote": 0,
-     "router_hold": 2,
-     "passes_cut_off": 0,
-     "false_clears": 0
-    }
-   },
-   "openai/gpt-oss-120b": {
-    "BENCH1": {
-     "trials": 3,
-     "attempts_actual": 9,
-     "attempts_router": 3,
-     "tokens_actual": 78880,
-     "tokens_not_spent_after_stop": 51502,
-     "harness_pass": 2,
-     "router_accepted": 0,
-     "router_promote": 0,
-     "router_hold": 3,
-     "passes_cut_off": 2,
-     "false_clears": 0
-    },
-    "BENCH3": {
-     "trials": 3,
-     "attempts_actual": 12,
-     "attempts_router": 6,
-     "tokens_actual": 124440,
-     "tokens_not_spent_after_stop": 61799,
-     "harness_pass": 0,
-     "router_accepted": 0,
-     "router_promote": 3,
-     "router_hold": 0,
-     "passes_cut_off": 0,
-     "false_clears": 0
-    },
-    "BENCH2": {
-     "trials": 3,
-     "attempts_actual": 12,
-     "attempts_router": 6,
-     "tokens_actual": 266328,
-     "tokens_not_spent_after_stop": 133103,
-     "harness_pass": 0,
-     "router_accepted": 0,
-     "router_promote": 2,
-     "router_hold": 1,
-     "passes_cut_off": 0,
-     "false_clears": 0
-    }
-   }
-  },
-  "assumed_task_check_code": {
+  "unified": {
    "nvidia/nemotron-3-ultra-550b-a55b:free": {
     "BENCH1": {
      "trials": 3,

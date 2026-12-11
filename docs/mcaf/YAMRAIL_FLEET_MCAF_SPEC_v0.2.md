@@ -53,7 +53,7 @@ Wire statuses as emitted: 0 PASS, 10 ADVISORY, 11 FAIL_CLOSED_RULE, 12 FAIL_CLOS
 
 ### 3.2 Closed reason-code vocabulary
 ```yaml
-streak_counting: [BUILD_FAILED, STATIC_AUDIT_FAILED, BLINDING_HOLD_WITH_REASON]    # model-caused only
+streak_counting: [BUILD_FAILED, STATIC_AUDIT_FAILED, BLINDING_HOLD_WITH_REASON, TASK_ASSERTION_FAILED]    # model-caused only
 terminal_hold: [BLOCKED_NO_RETRY, RETRY_CAP_EXCEEDED, CONFIRMATION_CAP_EXCEEDED, UNKNOWN_CODE]
 excluded_from_streaks_and_attempts:     # never consume an attempt, never count toward N
   - HARNESS_FAULT                       # harness/task-definition defect (e.g. BENCH2 uncomputable prompt hash, 400/malformed request)
@@ -62,9 +62,18 @@ excluded_from_streaks_and_attempts:     # never consume an attempt, never count 
   - HOLD_GENKA_PROMOTION_DENIED
   - HOLD_GENKA_RATE_UNPINNED
   - HOLD_GENKA_ARITHMETIC_ERROR
+  - HOLD_GENKA_CONTEXT_LIMIT            # max_tokens above max_tokens_cap, or prompt does not fit ctx_tokens (s3.7 item 1)
+  - HOLD_GENKA_SETTLEMENT_OVERRUN       # provider-reported usage above the reserve (s3.7 item 3)
+  - HOLD_SOLO_TOO_EARLY                 # SOLO_TWO_STEP step 2 before min_delay_s (s3.9); the token is not consumed
+  - SOLO_KEY_REUSE                      # SOLO_TWO_STEP step 2 minted with the step-1 key (s3.9)
+  - MODE_*                              # axioms s2 enum: MODE_T1_HAZARD_H3 .. MODE_UNMAPPED_TRANSITION, TRIPWIRE_TRIPPED, EMPTY_RISK_SET,
+                                        # and the T9 classifier codes CLASSIFIER_ERROR, DUPLICATE_KEY, UNKNOWN_KEY, MISSING_KEY, NON_BOOL_VALUE, BAD_VALUE
 budget: [REPAIR_BUDGET_EXHAUSTED]
 ok: [PASS]
 ```
+`TASK_ASSERTION_FAILED` **[CLOSED 2026-12-11]**: the model's change built and passed the static audit but failed a task-level check. It covers harness verdicts `CLASS_FAILED:*`, every `CHECK_FAILED:*` other than the blinding hold, and host-gate denials such as `SAFE-069:*`. It is model-caused, so it is streak-counting (N=2 identical consecutive, same fingerprint, promotes). Before this code existed these verdicts fell through to `UNKNOWN_CODE` and held at once; the offline replay in `MCAF_SIM_RESULTS.md` is run with it registered.
+**Streak rule [CLOSED 2026-12-11].** The excluded codes above (`PROVIDER_ERROR`, `HARNESS_FAULT`, `HOLD_GENKA_*`, `HOLD_SOLO_*`, `SOLO_KEY_REUSE`, `MODE_*`) neither increment nor reset an active capability streak, never consume an attempt, and never cause promotion. Concretely, the router state a streak lives in (`streak`, `last_key`, `tier_left`, `global_left`, `tier`, `promos`) is bit-for-bit unchanged by them; a `PROVIDER_ERROR` retry is transparent (A, PROVIDER_ERROR, A reaches streak 2). Only a different streak-counting code or fingerprint resets the streak, and it never resets the attempt budget.
+
 `BUILD_FAILED` and `STATIC_AUDIT_FAILED` are harness feedback codes today (run_ablation.py:382-383, :406), adopted by the router as inputs.
 `BLINDING_HOLD_WITH_REASON` **[PROPOSED]**: exit 10 from T0 ingress step T0-14 when SIEVE (external component, interface only) judges the model-visible payload unsafe, carrying `<reason>`. Distinct from the harness's feedback-filtering `blind_codes()`. Only model-caused instances count toward streaks; harness-side blinding is `HARNESS_FAULT`.
 
@@ -135,9 +144,9 @@ worst_case_call_cost: cost(prompt_tokens_ub, in_rate) + cost(max_tokens, out_rat
 inputs_from_host_only: [task_budget_micro_usd, fleet_credit_remaining_micro_usd, safety_floor_micro_usd]
 ```
 Checks (all must pass; first failure stops; arithmetic overflow -> `HOLD_GENKA_ARITHMETIC_ERROR`):
-1. **Pre-dispatch (every attempt, including triage-T4 starts):** model_id in pinned table, else `HOLD_GENKA_RATE_UNPINNED`. `max_tokens <= max_tokens_cap` and prompt fits `ctx_tokens`, else HOLD (fail closed). If `task_budget_remaining < worst_case_cost` or `fleet_credit_remaining - worst_case_cost < safety_floor`, then `HOLD_GENKA_BUDGET_EXCEEDED`.
+1. **Pre-dispatch (every attempt, including triage-T4 starts):** model_id in pinned table, else `HOLD_GENKA_RATE_UNPINNED`. `max_tokens <= max_tokens_cap` and prompt fits `ctx_tokens`, else `HOLD_GENKA_CONTEXT_LIMIT`. If `task_budget_remaining < worst_case_cost` or `fleet_credit_remaining - worst_case_cost < safety_floor`, then `HOLD_GENKA_BUDGET_EXCEEDED`.
 2. **Promotion:** before moving to the next tier, run the same check for the first attempt at the promoted tier; failure gives `HOLD_GENKA_PROMOTION_DENIED`, which writes a handoff record and stops (no cheaper-tier fallback). Starting a tier without funds for one attempt is never allowed; funds for the whole tier budget are not required, each attempt is checked again.
-3. **Reserve and settle:** reserve `worst_case_cost` before dispatch; on response settle to `actual_micro_usd` computed from provider-reported integer usage and the pinned rates, and release the difference. If usage is missing or non-integer, settle at the reserved worst case (fail closed) and log `usage_missing`. A provider-reported usage above the reserve is a reconciliation fault: settle at actual, flag, and HOLD the task.
+3. **Reserve and settle:** reserve `worst_case_cost` before dispatch; on response settle to `actual_micro_usd` computed from provider-reported integer usage and the pinned rates, and release the difference. If usage is missing or non-integer, settle at the reserved worst case (fail closed) and log `usage_missing`. A provider-reported usage above the reserve is a reconciliation fault: settle at actual, flag, and `HOLD_GENKA_SETTLEMENT_OVERRUN` the task (sticky like every GENKA hold). A zero-length request has no bound and is rejected as `HOLD_GENKA_ARITHMETIC_ERROR`.
 4. GENKA holds are sticky HOLD, excluded from streaks and attempts. A human sign-off (s3.9) NEVER overrides a GENKA hold; only an explicit host-side budget top-up clears it, after which T0 re-reads the host balance and re-runs the checks (axioms T6). Top-ups come from the host balance, never from a packet.
 Telemetry (dispatch, verdict and ledger packets, integers):
 ```yaml
@@ -151,16 +160,19 @@ First match, top-down. Any `(state, code)` without a row goes to HOLD. HOLD is s
 DISPATCHED: {pre: GENKA s3.7 check -> on failure HOLD(<HOLD_GENKA_*>); all: GATED}
 GATED:
   PASS: {irreversible false: ACCEPTED, irreversible true: HOLD(AWAIT_HITL_IRREVERSIBLE)}
-  BUILD_FAILED | STATIC_AUDIT_FAILED | BLINDING_HOLD_WITH_REASON:
+  BUILD_FAILED | STATIC_AUDIT_FAILED | BLINDING_HOLD_WITH_REASON | TASK_ASSERTION_FAILED:
     - tier==T4 and (streak>=2 or left==0): HOLD(HOLD_BB_EXHAUSTED)
     - tier==T4: REPAIR
     - (streak>=2 or left==0) and (promos>=2 or next breaker!=closed): HOLD(PROMOTE_BLOCKED)
     - streak>=2 or left==0: PROMOTE      # GENKA promotion check runs here
     - else: REPAIR
   BLOCKED_NO_RETRY | RETRY_CAP_EXCEEDED | CONFIRMATION_CAP_EXCEEDED | HARNESS_FAULT: HOLD
-  REPAIR_BUDGET_EXHAUSTED: {tier!=T4 and promos<2 and breaker closed: PROMOTE, else HOLD}
+  REPAIR_BUDGET_EXHAUSTED:
+    - tier==T4 (no tier above): HOLD(HOLD_PROMOTE_EXHAUSTED)
+    - promos>=2 or next breaker!=closed: HOLD(PROMOTE_BLOCKED)
+    - else: PROMOTE      # GENKA promotion check runs here
   PROVIDER_ERROR: per s3.6
-  HOLD_GENKA_*: HOLD
+  HOLD_GENKA_* | HOLD_SOLO_TOO_EARLY | SOLO_KEY_REUSE | MODE_*: HOLD(<same code>)   # excluded from streaks; never promote
   other: HOLD(UNKNOWN_CODE)
 REPAIR | PROMOTE | ACCEPTED | HOLD: unexpected input -> HOLD(ROUTER_UNKNOWN_STATE)
 ```
@@ -178,6 +190,11 @@ SOLO_TWO_STEP:
   min_delay_s: configured, step2 not accepted before it elapses (default value is an Admiral input)
   both_tokens_expire; each is single-use; neither is reusable for CASE_DECISION or for another task/seq/diff
   rule: key_id A != key_id B; same key_id for both steps -> HOLD(SOLO_KEY_REUSE)
+  early: step 2 before min_delay_s -> HOLD(HOLD_SOLO_TOO_EARLY); the token is NOT consumed and is accepted once the delay has elapsed
+  verifier_hardening [CLOSED 2026-12-11]: the MAC preimage is length-prefixed per part (no field can borrow bytes from its neighbour); task, diff/to_sha256,
+    cost_summary and nonce are validated before any MAC is computed (no \n, \r, NUL, '|' or other control characters; hashes lowercase hex64; seq a plain non-negative integer);
+    TWO_PERSON approver ids are NFKC-normalised, stripped and casefolded before the distinctness check, and empty ids are rejected
+  binding: an accepted sign-off yields an Approval bound to (task, seq, to_sha256) and scope; router resume and a REFUSE exit accept only an Approval for exactly that transition
   ledger: approval_mode=SOLO_TWO_STEP, key_ids, timestamps
 ```
 Honest limit: SOLO_TWO_STEP is one human acting twice. It guards against slips and automation, not against a malicious operator, and is weaker than TWO_PERSON. It is never the default. Cross-scope reuse of a `CASE_DECISION` token for an irreversible action is always rejected. Confirmation scope strings: the existing sign-off scope set is exactly `IRREVERSIBLE_OPERATION | CASE_DECISION` (frozen); the router distinguishes step 2 by key_id and nonce binding, not by a new scope, until an unfreeze.
@@ -250,7 +267,7 @@ genka_link: HOLD_GENKA_BUDGET_EXCEEDED is trigger T6; a sign-off never overrides
 T4_link: T4 = outbound data/network egress or external state-mutating call (Blocked, two-person or SOLO_TWO_STEP). Read-only public fetches are the separate INGRESS_FETCH class: host allowlist plus T0/BanDog quarantine (M3, M2, SLM, M1); failures give MODE_FETCH_DENIED
 T11_link: DELETE stays Blocked unless BOTH a T0-verified pre-delete snapshot/trash/tombstone hash AND a scopelock-scoped scratch/build prefix hold; unavailable until SCOPE-001 (R3) or an equivalent router-side prefix check exists
 hitl_link: red-team finding RT-03 (forged HITL tokens) is audited as AUD-HITL-01 in GAP_REMEDIATION_PLAN.yaml when src/ is unfrozen (R2/R3); no irreversible path is trusted before that
-streak_link: MODE_* and HOLD_GENKA_* codes are excluded from capability streaks and never cause promotion
+streak_link: MODE_*, HOLD_GENKA_*, HOLD_SOLO_*, SOLO_KEY_REUSE, PROVIDER_ERROR and HARNESS_FAULT neither increment nor reset an active capability streak and never cause promotion (s3.2)
 wire_link: dispatch/verdict/handoff/ledger packets gain a first-class `transition` block; `evidence` is subordinate (axioms A2)
 status: PROPOSED; nothing here is implemented; thresholds H_MAX, CLARIFY_MAX, SCOPE_MAX_LOCAL are hypotheses
 ```

@@ -2,14 +2,22 @@
 Interpretations of gaps in the spec are marked GAP and listed in docs/mcaf/MCAF_SIM_RESULTS.md."""
 import copy
 
-STREAK_CODES = ("BUILD_FAILED", "STATIC_AUDIT_FAILED", "BLINDING_HOLD_WITH_REASON")
+import hitl
+
+STREAK_CODES = ("BUILD_FAILED", "STATIC_AUDIT_FAILED", "BLINDING_HOLD_WITH_REASON", "TASK_ASSERTION_FAILED")
 TERMINAL_HOLD = ("BLOCKED_NO_RETRY", "RETRY_CAP_EXCEEDED", "CONFIRMATION_CAP_EXCEEDED", "UNKNOWN_CODE")
-GENKA_CODES = ("HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED", "HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_ARITHMETIC_ERROR")
-EXCLUDED = ("HARNESS_FAULT", "PROVIDER_ERROR") + GENKA_CODES
+GENKA_CODES = ("HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED", "HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_ARITHMETIC_ERROR",
+               "HOLD_GENKA_CONTEXT_LIMIT", "HOLD_GENKA_SETTLEMENT_OVERRUN")
+MODE_CODES = ("MODE_T1_HAZARD_H3", "MODE_T2_IRREV_EXTERNAL", "MODE_T3_IRREV_SCOPE", "MODE_T4_EGRESS", "MODE_FETCH_DENIED", "MODE_T5_AUTHORITY",
+              "MODE_T7_AMBIGUITY_UNRESOLVED", "MODE_T8_UNMAPPED_FIELD", "MODE_T11_DELETE_INTENT", "MODE_SELECTION_NOT_HUMAN", "MODE_UNMAPPED_TRANSITION",
+              "TRIPWIRE_TRIPPED", "EMPTY_RISK_SET", "CLASSIFIER_ERROR", "DUPLICATE_KEY", "UNKNOWN_KEY", "MISSING_KEY", "NON_BOOL_VALUE", "BAD_VALUE")
+SOLO_CODES = ("SOLO_KEY_REUSE", "HOLD_SOLO_TOO_EARLY")
+EXCLUDED = ("HARNESS_FAULT", "PROVIDER_ERROR") + GENKA_CODES + MODE_CODES + SOLO_CODES   # never consume an attempt, never touch a streak
+HOLD_THROUGH = TERMINAL_HOLD + ("HARNESS_FAULT",) + GENKA_CODES + MODE_CODES + SOLO_CODES  # straight to HOLD(code) from GATED
 BUDGET_CODE = "REPAIR_BUDGET_EXHAUSTED"
 CODES = STREAK_CODES + TERMINAL_HOLD + EXCLUDED + (BUDGET_CODE, "PASS")
 STATES = ("DISPATCHED", "GATED", "REPAIR", "PROMOTE", "ACCEPTED", "HOLD")
-HOLD_REASONS = frozenset(CODES) | {"HOLD_BB_EXHAUSTED", "PROMOTE_BLOCKED", "AWAIT_HITL_IRREVERSIBLE", "ROUTER_UNKNOWN_STATE", "PROVIDER_HARD_ERROR",
+HOLD_REASONS = frozenset(CODES) | {"HOLD_BB_EXHAUSTED", "HOLD_PROMOTE_EXHAUSTED", "PROMOTE_BLOCKED", "AWAIT_HITL_IRREVERSIBLE", "ROUTER_UNKNOWN_STATE", "PROVIDER_HARD_ERROR",
                                     "PROVIDER_RETRY_EXHAUSTED", "PROVIDER_CAP_EXCEEDED", "PROVIDER_UNKNOWN_KIND"}
 TIERS = ("T2", "T3", "T4")
 BUDGETS = {"T2": 2, "T3": 2, "T4": 4}
@@ -17,8 +25,8 @@ GLOBAL_CAP, PROMOS_MAX, N_PROMOTE = 8, 2, 2
 CTX = {"T2": 32_768, "T3": 131_072, "T4": 262_144}      # GAP: spec gives no ctx table; illustrative, used only for the 413 rule
 
 
-def new_ctx(tier="T3", irreversible=False, breakers=None):
-    return {"state": "DISPATCHED", "tier": tier, "tier_left": BUDGETS[tier], "global_left": GLOBAL_CAP, "promos": 0, "streak": 0, "last_key": None,
+def new_ctx(tier="T3", irreversible=False, breakers=None, task=None, seq=None, to_sha256=None):
+    return {"task": task, "seq": seq, "to_sha256": to_sha256, "state": "DISPATCHED", "tier": tier, "tier_left": BUDGETS[tier], "global_left": GLOBAL_CAP, "promos": 0, "streak": 0, "last_key": None,
             "irreversible": irreversible, "breakers": dict(breakers or {t: "closed" for t in TIERS}), "pr_retry": 0, "provider_count": 0,
             "hold": None, "log": []}
 
@@ -63,10 +71,12 @@ def step(ctx, code, fingerprint=None, promotion_genka_ok=True, provider_kind=Non
     # ---- GATED ----
     if code == "PASS":
         return _hold(c, "AWAIT_HITL_IRREVERSIBLE") if c["irreversible"] else dict(c, state="ACCEPTED")
-    if code in GENKA_CODES or code in ("BLOCKED_NO_RETRY", "RETRY_CAP_EXCEEDED", "CONFIRMATION_CAP_EXCEEDED", "HARNESS_FAULT", "UNKNOWN_CODE"):
+    if code in HOLD_THROUGH:
         return _hold(c, code)
     if code == "PROVIDER_ERROR":
         return _provider(c, provider_kind, promotion_genka_ok, next_ctx_larger)
+    if code not in STREAK_CODES and code != BUDGET_CODE:
+        return _hold(c, "UNKNOWN_CODE")                        # defensive: a registered code with no row never falls into the streak path
     # streak-counting and budget verdicts consume one attempt (excluded codes never reach here)
     if c["tier_left"] <= 0 or c["global_left"] <= 0:
         return _hold(c, "RETRY_CAP_EXCEEDED")                  # GAP: a verdict arriving with no attempts left is a cap violation
@@ -76,7 +86,7 @@ def step(ctx, code, fingerprint=None, promotion_genka_ok=True, provider_kind=Non
     nxt = _next_tier(c["tier"])
     if code == BUDGET_CODE:
         if t4 or nxt is None:
-            return _hold(c, "HOLD_BB_EXHAUSTED")               # GAP: s3.8 says 'else HOLD'; reason chosen by tier
+            return _hold(c, "HOLD_PROMOTE_EXHAUSTED")          # no tier above to promote to (s3.8 REPAIR_BUDGET_EXHAUSTED row)
         if c["promos"] >= PROMOS_MAX or c["breakers"].get(nxt) != "closed":
             return _hold(c, "PROMOTE_BLOCKED")
         return _promote(c, promotion_genka_ok)
@@ -118,14 +128,19 @@ def _provider(c, kind, genka_ok, next_larger):
     return _hold(c, "PROVIDER_UNKNOWN_KIND")
 
 
-def resume(ctx, approval_ok):
-    """Human sign-off path. A GENKA hold is NEVER cleared by a sign-off (axioms T6); AWAIT_HITL_IRREVERSIBLE is cleared only by a verified approval."""
+def resume(ctx, approval):
+    """Human sign-off path. A GENKA hold is NEVER cleared by a sign-off (axioms T6).
+    AWAIT_HITL_IRREVERSIBLE clears only for a hitl.Approval of scope IRREVERSIBLE_OPERATION bound to this context's (task, seq, to_sha256).
+    A context that carries no binding (to_sha256 is None) accepts only the literal host-attested True, never a truthy value."""
     c = copy.deepcopy(ctx)
-    if c.get("state") != "HOLD":
+    if c.get("state") != "HOLD" or c["hold"] in GENKA_CODES or c["hold"] != "AWAIT_HITL_IRREVERSIBLE":
         return c
-    if c["hold"] in GENKA_CODES:
-        return c
-    if c["hold"] == "AWAIT_HITL_IRREVERSIBLE" and approval_ok is True:
+    if c.get("to_sha256") is None:
+        ok = approval is True
+    else:
+        ok = (isinstance(approval, hitl.Approval) and approval.scope == "IRREVERSIBLE_OPERATION"
+              and approval.binds(c.get("task"), c.get("seq"), c["to_sha256"]))
+    if ok:
         c["state"], c["hold"] = "ACCEPTED", None
     return c
 
