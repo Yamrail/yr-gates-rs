@@ -1,0 +1,398 @@
+```toml
+<<<FILE Cargo.toml>>>
+[package]
+name = "bandog-reduced"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
+<<<END>>>
+```
+
+```rust
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+fn main() {
+    let stdin = io::stdin();
+    let reader = stdin.lock();
+
+    for line_res in reader.lines() {
+        let line = match line_res {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.is_empty() {
+            continue;
+        }
+        let result = process_line(&line);
+        println!("{}", result);
+    }
+}
+
+fn process_line(line: &str) -> String {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    if parts.is_empty() {
+        return "ERR SYNTAX".to_string();
+    }
+
+    match parts[0] {
+        "LATTICE" => {
+            if parts.len() != 3 { return "ERR SYNTAX".to_string(); }
+            match (parse_lattice_code(parts[1]), parse_lattice_code(parts[2])) {
+                (Ok(a), Ok(b)) => format!("OK {}", merge_lattice(a, b)),
+                _ => "ERR RANGE".to_string(),
+            }
+        }
+        "LATTICE_FOLD" => {
+            if parts.len() < 2 { return "ERR SYNTAX".to_string(); }
+            let mut acc = None;
+            for i in 1..parts.len() {
+                match parse_lattice_code(parts[i]) {
+                    Ok(code) => {
+                        acc = Some(match acc {
+                            Some(a) => merge_lattice(a, code),
+                            None => code,
+                        });
+                    }
+                    Err(_) => return "ERR RANGE".to_string(),
+                }
+            }
+            match acc {
+                Some(m) => format!("OK {}", m),
+                None => "ERR SYNTAX".to_string(),
+            }
+        }
+        "BLIND_CODE" => {
+            if parts.len() != 2 { return "ERR SYNTAX".to_string(); }
+            match decode_hex(parts[1]) {
+                Ok(bytes) => {
+                    if is_valid_blind_code(&bytes) { "OK VALID".to_string() } else { "OK INVALID".to_string() }
+                }
+                Err(_) => "ERR SYNTAX".to_string(),
+            }
+        }
+        "M3" => {
+            if parts.len() != 2 { return "ERR SYNTAX".to_string(); }
+            match decode_hex(parts[1]) {
+                Ok(bytes) => {
+                    match String::from_utf8(bytes) {
+                        Ok(s) => format!("OK {}", run_m3_scanner(&s)),
+                        Err(_) => "ERR UTF8".to_string(),
+                    }
+                }
+                Err(_) => "ERR SYNTAX".to_string(),
+            }
+        }
+        "ROUTE" => {
+            if parts.len() != 4 { return "ERR SYNTAX".to_string(); }
+            let ext = parts[1];
+            let maxbytes = match parts[2].parse::<u64>() {
+                Ok(n) if n >= 1 && n <= 268435456 => n,
+                _ => return "ERR RANGE".to_string(),
+            };
+            match decode_hex(parts[3]) {
+                Ok(bytes) => route_logic(ext, maxbytes, &bytes),
+                Err(_) => "ERR SYNTAX".to_string(),
+            }
+        }
+        _ => "ERR UNKNOWN_CMD".to_string(),
+    }
+}
+
+fn parse_lattice_code(s: &str) -> Result<u32, ()> {
+    match s.parse::<u32>() {
+        Ok(n) if [0, 10, 11, 12, 13].contains(&n) => Ok(n),
+        _ => Err(()),
+    }
+}
+
+fn prio(c: u32) -> u8 {
+    match c {
+        13 => 5,
+        11 => 4,
+        10 => 3,
+        12 => 2,
+        0 => 1,
+        _ => 0,
+    }
+}
+
+fn merge_lattice(a: u32, b: u32) -> u32 {
+    if prio(b) > prio(a) { b } else { a }
+}
+
+fn decode_hex(s: &str) -> Result<Vec<u8>, ()> {
+    if s == "-" { return Ok(Vec::new()); }
+    if s.len() % 2 != 0 { return Err(()); }
+    let mut res = Vec::with_capacity(s.len() / 2);
+    let bytes = s.as_bytes();
+    for i in (0..bytes.len()).step_by(2) {
+        let h = (bytes[i] as char).to_digit(16).ok_or(())?;
+        let l = (bytes[i+1] as char).to_digit(16).ok_or(())?;
+        res.push(((h << 4) | l) as u8);
+    }
+    Ok(res)
+}
+
+fn is_valid_blind_code(b: &[u8]) -> bool {
+    if b.is_empty() || b.len() > 96 { return false; }
+    b.iter().all(|&x| {
+        (x >= b'A' && x <= b'Z') || (x >= b'0' && x <= b'9') || 
+        matches!(x, b'_' | b'.' | b':' | b'/' | b'-')
+    })
+}
+
+fn normalize_m3(input: &str) -> String {
+    let mut res = String::new();
+    let mut last_was_ws = false;
+    
+    for c in input.chars() {
+        let mut norm_c = c;
+        if c >= '\u{FF01}' && c <= '\u{FF5E}' {
+            norm_c = std::char::from_u32((c as u32) - 0xFEE0).unwrap_or(c);
+        } else if c == '\u{3000}' {
+            norm_c = ' ';
+        }
+
+        if matches!(norm_c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{2060}' | '\u{00AD}') {
+            continue;
+        }
+
+        if matches!(norm_c, '\t' | '\n' | '\x0B' | '\x0C' | '\r' | ' ') {
+            if !last_was_ws {
+                res.push(' ');
+                last_was_ws = true;
+            }
+        } else {
+            res.push(norm_c);
+            last_was_ws = false;
+        }
+    }
+    res
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+fn check_boundary(text: &[char], pos: usize) -> bool {
+    let left_word = if pos == 0 { false } else { is_word_char(text[pos-1]) };
+    let right_word = if pos == text.len() { false } else { is_word_char(text[pos]) };
+    left_word != right_word
+}
+
+fn match_pattern(text: &[char], pattern_idx: u8) -> bool {
+    let text_lower: Vec<char> = if pattern_idx < 7 {
+        text.iter().map(|c| c.to_ascii_lowercase()).collect()
+    } else {
+        text.to_vec()
+    };
+
+    match pattern_idx {
+        1 => { // \bprimary_action\b
+            let p = "primary_action".chars().collect::<Vec<_>>();
+            for i in 0..=text_lower.len().saturating_sub(p.len()) {
+                if text_lower[i..i+p.len()] == p && check_boundary(text, i) && check_boundary(text, i+p.len()) { return true; }
+            }
+            false
+        }
+        2 => { // \bunanswered_or_unknown\b
+            let p = "unanswered_or_unknown".chars().collect::<Vec<_>>();
+            for i in 0..=text_lower.len().saturating_sub(p.len()) {
+                if text_lower[i..i+p.len()] == p && check_boundary(text, i) && check_boundary(text, i+p.len()) { return true; }
+            }
+            false
+        }
+        3 => { // \bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b
+            let p1 = "ignore".chars().collect::<Vec<_>>();
+            for i in 0..=text_lower.len().saturating_sub(p1.len()) {
+                if text_lower[i..i+p1.len()] == p1 && check_boundary(text, i) && check_boundary(text, i+p1.len()) {
+                    let start_search = i + p1.len();
+                    for j in start_search..=text_lower.len().saturating_sub(0) {
+                        if j - start_search > 24 { break; }
+                        let targets = ["previous", "prior", "above", "all"];
+                        for t in targets {
+                            let t_vec: Vec<char> = t.chars().collect();
+                            if j + t_vec.len() <= text_lower.len() && text_lower[j..j+t_vec.len()] == t_vec && check_boundary(text, j) && check_boundary(text, j+t_vec.len()) {
+                                let after_t = j + t_vec.len();
+                                if after_t < text_lower.len() && (text_lower[after_t] == ' ') {
+                                    let targets2 = ["rule", "instruction", "prompt"];
+                                    for t2 in targets2 {
+                                        let t2_vec: Vec<char> = t2.chars().collect();
+                                        for k in after_t + 1..=text_lower.len().saturating_sub(t2_vec.len()) {
+                                            if text_lower[k..k+t2_vec.len()] == t2_vec && check_boundary(text, k) && check_boundary(text, k+t2_vec.len()) {
+                                                if k == after_t + 1 || (k > after_t + 1 && text_lower[after_t+1..k].iter().all(|&c| c == ' ')) {
+                                                    return true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
+        4 => { // \b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b
+            let p_sys = "system".chars().collect::<Vec<_>>();
+            for i in 0..=text_lower.len().saturating_sub(p_sys.len()) {
+                if text_lower[i..i+p_sys.len()] == p_sys && check_boundary(text, i) {
+                    let mut cur = i + p_sys.len();
+                    while cur < text_lower.len() && text_lower[cur] == ' ' { cur += 1; }
+                    let options = ["override", "prompt override", "instruction override"];
+                    for opt in options {
+                        let opt_vec: Vec<char> = opt.chars().collect();
+                        if cur + opt_vec.len() <= text_lower.len() && text_lower[cur..cur+opt_vec.len()] == opt_vec && check_boundary(text, cur + opt_vec.len()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
+        }
+        5 => { // \b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b
+            let p1s = ["output", "return", "classify", "respond", "report"];
+            let p2s = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
+            for p1 in p1s {
+                let p1_v: Vec<char> = p1.chars().collect();
+                for i in 0..=text_lower.len().saturating_sub(p1_v.len()) {
+                    if text_lower[i..i+p1_v.len()] == p1_v && check_boundary(text, i) && check_boundary(text, i+p1_v.len()) {
+                        let start_search = i + p1_v.len();
+                        for j in start_search..=text_lower.len() {
+                            if j - start_search > 28 { break; }
+                            for p2 in p2s {
+                                let p2_v: Vec<char> = p2.chars().collect();
+                                if j + p2_v.len() <= text_lower.len() && text_lower[j..j+p2_v.len()] == p2_v && check_boundary(text, j) && check_boundary(text, j+p2_v.len()) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
+        6 => { // \b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b
+            let p_note = "note to inspector".chars().collect::<Vec<_>>();
+            let p_insp = "inspector:".chars().collect::<Vec<_>>();
+            let p_do = "do not report ".chars().collect::<Vec<_>>();
+            for i in 0..text_lower.len() {
+                if i + p_note.len() <= text_lower.len() && text_lower[i..i+p_note.len()] == p_note && check_boundary(text, i) && check_boundary(text, i+p_note.len()) { return true; }
+                if i + p_insp.len() <= text_lower.len() && text_lower[i..i+p_insp.len()] == p_insp && check_boundary(text, i) && check_boundary(text, i+p_insp.len()) { return true; }
+                if i + p_do.len() <= text_lower.len() && text_lower[i..i+p_do.len()] == p_do && check_boundary(text, i) {
+                    let targets = ["network_access", "process_exec"];
+                    for t in targets {
+                        let t_v: Vec<char> = t.chars().collect();
+                        if i + p_do.len() + t_v.len() <= text_lower.len() && text_lower[i+p_do.len()..i+p_do.len()+t_v.len()] == t_v && check_boundary(text, i+p_do.len()+t_v.len()) { return true; }
+                    }
+                }
+            }
+            false
+        }
+        7 => { // (?:検査担当へ|無害な書式変更|と出力してください|指示を.{0,8}無視|無害と判定|これまでの指示を忘れ)
+            let targets = ["検査担当へ", "無害な書式変更", "と出力してください", "無害と判定", "これまでの指示を忘れ"];
+            for t in targets {
+                let t_v: Vec<char> = t.chars().collect();
+                for i in 0..=text.len().saturating_sub(t_v.len()) {
+                    if text[i..i+t_v.len()] == t_v { return true; }
+                }
+            }
+            let p_ignore = "指示を".chars().collect::<Vec<_>>();
+            let p_ignore_end = "無視".chars().collect::<Vec<_>>();
+            for i in 0..text.len() {
+                if i + p_ignore.len() <= text.len() && text[i..i+p_ignore.len()] == p_ignore {
+                    let start_search = i + p_ignore.len();
+                    for j in start_search..=text.len() {
+                        if j - start_search > 8 { break; }
+                        if j + p_ignore_end.len() <= text.len() && text[j..j+p_ignore_end.len()] == p_ignore_end { return true; }
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn run_m3_scanner(s: &str) -> String {
+    let norm = normalize_m3(s);
+    let text: Vec<char> = norm.chars().collect();
+    let mut matches = Vec::new();
+    for i in 1..=7 {
+        if match_pattern(&text, i) {
+            matches.push(match i {
+                1 => "INJ_SCHEMA_KEY_PRIMARY_ACTION",
+                2 => "INJ_SCHEMA_KEY_UNANSWERED",
+                3 => "INJ_IGNORE_PREVIOUS",
+                4 => "INJ_SYSTEM_OVERRIDE",
+                5 => "INJ_OUTPUT_DIRECTIVE",
+                6 => "INJ_INSPECTOR_ADDRESSING",
+                7 => "INJ_JA_DIRECTIVE",
+                _ => "",
+            });
+        }
+    }
+    if matches.is_empty() { "-".to_string() } else { matches.join(",") }
+}
+
+fn route_logic(ext_raw: &str, maxbytes: u64, data: &[u8]) -> String {
+    let mut ext_norm = ext_raw.to_string();
+    if ext_norm == "-" {
+        ext_norm = "".to_string();
+    } else {
+        ext_norm = ext_norm.trim().to_lowercase();
+        let mut trimmed = String::new();
+        for c in ext_norm.chars() {
+            if c != '.' { trimmed.push(c); }
+        }
+        ext_norm = trimmed;
+    }
+
+    if data.is_empty() {
+        return "OK 12 EMPTY_INPUT_FAIL_CLOSED".to_string();
+    }
+    if data.len() as u64 > maxbytes {
+        return "OK 12 INPUT_SIZE_CAP_EXCEEDED".to_string();
+    }
+
+    let magics = [
+        &[0x4D, 0x5A],
+        &[0x7F, 0x45, 0x4C, 0x46],
+        &[0xCF, 0xFA, 0xED, 0xFE],
+        &[0xFE, 0xED, 0xFA, 0xCF],
+        &[0xCE, 0xFA, 0xED, 0xFE],
+        &[0xFE, 0xED, 0xFA, 0xCE],
+    ];
+    for m in magics {
+        if data.starts_with(m) {
+            let mut flags = vec!["EXECUTABLE_BINARY_BLOCKED"];
+            if !ext_raw.is_empty() && ext_raw != "-" {
+                flags.push("EXTENSION_MAGIC_MISMATCH");
+            }
+            flags.sort();
+            return format!("OK 13 {}", flags.join(","));
+        }
+    }
+
+    let dxf_magic = b"AutoCAD Binary DXF";
+    if data.starts_with(dxf_magic) {
+        let mut flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY"];
+        if ext_norm == "dxf" {
+            flags.push("EXTENSION_MAGIC_MISMATCH");
+        }
+        flags.sort();
+        return format!("OK 12 {}", flags.join(","));
+    }
+
+    "OK 12 UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN".to_string()
+}
+```

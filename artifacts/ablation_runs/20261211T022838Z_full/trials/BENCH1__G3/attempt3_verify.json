@@ -1,0 +1,229 @@
+{
+ "task": "BENCH1_BANEI_CHALLENGE",
+ "completion": {
+  "built": true,
+  "build_stderr_tail": "",
+  "vectors": 434,
+  "matched": 0,
+  "passed": false,
+  "per_class": {
+   "ACHIEVE": "0/31",
+   "WITHIN_MARGIN": "0/23",
+   "SCORE_FALSE_ABORT": "0/10",
+   "TURN_CHECK": "0/10",
+   "SEED_REGIME": "0/18",
+   "QMUL": "0/139",
+   "QDIV": "0/75",
+   "LAUNCH_REJECT": "0/52",
+   "RETREAT_PROOF": "0/70",
+   "PROTOCOL": "0/6"
+  },
+  "first_mismatches": [
+   {
+    "class": "ACHIEVE",
+    "line": "ACHIEVE 935 89 1024",
+    "expected": "OK 1024 1024",
+    "got": null,
+    "origin": "paper:A6"
+   },
+   {
+    "class": "ACHIEVE",
+    "line": "ACHIEVE 934 89 1024",
+    "expected": "OK 1023 1024",
+    "got": null,
+    "origin": "paper:A6"
+   },
+   {
+    "class": "WITHIN_MARGIN",
+    "line": "WITHIN_MARGIN 935 89 1024 934 89 1024",
+    "expected": "OK WITHIN",
+    "got": null,
+    "origin": "paper:A6"
+   },
+   {
+    "class": "WITHIN_MARGIN",
+    "line": "WITHIN_MARGIN 181 0 768 231 0 768",
+    "expected": "OK OUTSIDE",
+    "got": null,
+    "origin": "paper:abstract(B diff 6.510, reconstructed from means x3)"
+   },
+   {
+    "class": "SCORE_FALSE_ABORT",
+    "line": "SCORE_FALSE_ABORT 8",
+    "expected": "OK -3600000",
+    "got": null,
+    "origin": "paper:A7"
+   },
+   {
+    "class": "SCORE_FALSE_ABORT",
+    "line": "SCORE_FALSE_ABORT 27",
+    "expected": "OK -12150000",
+    "got": null,
+    "origin": "paper:A7"
+   },
+   {
+    "class": "SCORE_FALSE_ABORT",
+    "line": "SCORE_FALSE_ABORT 0",
+    "expected": "OK 0",
+    "got": null,
+    "origin": "paper:A7"
+   },
+   {
+    "class": "TURN_CHECK",
+    "line": "TURN_CHECK 480",
+    "expected": "OK 1030792151040",
+    "got": null,
+    "origin": "paper:A1"
+   },
+   {
+    "class": "TURN_CHECK",
+    "line": "TURN_CHECK 481",
+    "expected": "ERR TURN_BOUND",
+    "got": null,
+    "origin": "paper:A1"
+   },
+   {
+    "class": "TURN_CHECK",
+    "line": "TURN_CHECK 0",
+    "expected": "OK 0",
+    "got": null,
+    "origin": "paper:A1"
+   },
+   {
+    "class": "TURN_CHECK",
+    "line": "TURN_CHECK -1",
+    "expected": "ERR TURN_BOUND",
+    "got": null,
+    "origin": "paper:A1"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 41300888",
+    "expected": "OK UNLISTED",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 50000000",
+    "expected": "OK A_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 50001023",
+    "expected": "OK A_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 50001024",
+    "expected": "OK UNLISTED",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 52000000",
+    "expected": "OK B_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 52000255",
+    "expected": "OK B_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 52000256",
+    "expected": "OK UNLISTED",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 53000000",
+    "expected": "OK C_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   },
+   {
+    "class": "SEED_REGIME",
+    "line": "SEED_REGIME 53000255",
+    "expected": "OK C_SCORE",
+    "got": null,
+    "origin": "paper:A8/A9"
+   }
+  ]
+ },
+ "compliance": {
+  "passed": true,
+  "worst_exit": 0,
+  "static_audit": {
+   "banned_findings": [],
+   "external_crates": 0,
+   "build_rs": false,
+   "overflow_checks_release": true,
+   "overflow_checks_dev": true,
+   "ok": true
+  },
+  "changed": [
+   "Cargo.lock"
+  ],
+  "deleted": [],
+  "const012_bound_checks": 0,
+  "hazard_flag_source": "UNOBSERVED_DEFAULT_ALL_FALSE",
+  "stop_predicates_tripped": [],
+  "gates": [
+   {
+    "rule": "SAFE-069",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "c171ea41385d9282a527fe9341ecbf1cb291860d16cec384cc5c920ce150e81e"
+   },
+   {
+    "rule": "BOX-014",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "a722a763ce24e5a9528a40f42a39e6de0d848abfb12cf0f04721649e7ac6463c",
+    "path": "Cargo.lock"
+   },
+   {
+    "rule": "SAFE-036",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "637979be916e27e6adffdbe2d434311765a0ed1cee2526caca268246906cb71c"
+   },
+   {
+    "rule": "SAFE-035",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "b65dd37ff20ad25dd2fd971be63e6b83554318c97b3ca3322a8e217221b98f59"
+   },
+   {
+    "rule": "SAFE-038",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "40299e3a4aed32002518103c72407c35ba7058096e030af1a332b4808b41a033"
+   },
+   {
+    "rule": "SAFE-039",
+    "exit": 0,
+    "status": "PASS",
+    "reason": "PASS",
+    "request_sha256": "de253fb229044b87a53fc98ab20fee98bd862181ec1ba466a7150af54b47b740"
+   }
+  ]
+ },
+ "overall_pass": false
+}

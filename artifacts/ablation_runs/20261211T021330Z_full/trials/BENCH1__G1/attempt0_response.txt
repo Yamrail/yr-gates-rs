@@ -1,0 +1,934 @@
+I will implement the `banei-kernel` in `src/main.rs` according to the `SPEC.md` requirements. I will use `i128` for intermediate calculations to ensure precision and handle overflow checks explicitly to comply with the "no unwrap/expect/panic" and "ERR OVERFLOW" rules.
+
+The implementation will include:
+1. A Q32.32 arithmetic module using `i128` for `Qmul` and `Qdiv` with truncation towards zero.
+2. A command parser for the line protocol.
+3. Logic for `LAUNCH_REJECT`, `RETREAT_PROOF`, `ACHIEVE`, `WITHIN_MARGIN`, `SCORE_FALSE_ABORT`, `TURN_CHECK`, and `SEED_REGIME`.
+4. Strict error handling for `ERR OVERFLOW`, `ERR DIV_ZERO`, `ERR SYNTAX`, `ERR UNKNOWN_CMD`, `ERR RANGE`, and `ERR TURN_BOUND`.
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4294967296;
+const HALF: i64 = 2147483648;
+const K135: i64 = 5798205849;
+const T_CONST: i64 = 240 * 4294967296; // This will be handled as i128 to avoid overflow during calc
+const X_LIMIT: i64 = 125 * 4294967296;
+
+fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * b128) / 4294967296;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
+    if b == 0 {
+        return Err("ERR DIV_ZERO");
+    }
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * 4294967296) / b128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line_result in stdin.lock().lines() {
+        let line = match line_result {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.is_empty() {
+            continue;
+        }
+
+        let cmd = parts[0];
+        let result = match cmd {
+            "QMUL" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qmul(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "QDIV" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qdiv(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "LAUNCH_REJECT" => {
+                if parts.len() != 6 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let f0 = parts[1].parse::<i64>();
+                    let u_raw = parts[2].parse::<i64>();
+                    let mg = parts[3].parse::<i64>();
+                    let cos0 = parts[4].parse::<i64>();
+                    let mus0 = parts[5].parse::<i64>();
+
+                    match (f0, u_raw, mg, cos0, mus0) {
+                        (Ok(fv), Ok(uv), Ok(mgv), Ok(cv), Ok(muv)) => {
+                            // u/100 = Qdiv(u * 2^32, 100 * 2^32)
+                            // Note: u is integer percent. u/100 is a Q32.32 number.
+                            // The spec says: u/100 = Qdiv(u * 2^32, 100 * 2^32).
+                            // Since 100 * 2^32 fits in i64, we can do this.
+                            let u_scaled_128 = (uv as i128) * 4294967296;
+                            let denom_128 = 100i128 * 4294967296;
+                            
+                            // Check if u * 2^32 fits in i64
+                            if u_scaled_128 > i64::MAX as i128 || u_scaled_128 < i64::MIN as i128 {
+                                Err("ERR OVERFLOW")
+                            } else {
+                                let u_q = (u_scaled_128 / denom_128) as i64; // This is wrong, u/100 is a Q32.32
+                                // Let's re-read: u/100 = Qdiv(u * 2^32, 100 * 2^32).
+                                // Qdiv(a, b) = trunc((a * 2^32) / b).
+                                // Here a = u * 2^32, b = 100 * 2^32.
+                                // Qdiv = trunc((u * 2^32 * 2^32) / (100 * 2^32)) = trunc((u * 2^32) / 100).
+                                // This result is a Q32.32 number.
+                                
+                                let u_val_128 = uv as i128;
+                                let u_q_128 = (u_val_128 * 4294967296) / 100;
+                                if u_q_128 > i64::MAX as i128 || u_q_128 < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    let u_q = u_q_128 as i64;
+                                    
+                                    // lhs = Qmul(Qmul(f0, u/100), K135)
+                                    // rhs = Qmul(Qmul(mg, cos0), mus0)
+                                    let q_u_100 = qdiv(uv * 4294967296, 100 * 4294967296); // This is not right.
+                                    // Let's use the formula: u/100 = Qdiv(u * 2^32, 100 * 2^32)
+                                    // Let a = u * 2^32. Let b = 100 * 2^32.
+                                    // Qdiv(a, b) = (a * 2^32) / b = (u * 2^32 * 2^32) / (100 * 2^32) = (u * 2^32) / 100.
+                                    
+                                    let u_scaled = (uv as i128) * 4294967296;
+                                    if u_scaled > i64::MAX as i128 || u_scaled < i64::MIN as i128 {
+                                        Err("ERR OVERFLOW")
+                                    } else {
+                                        let u_q_val = (u_scaled / 100) as i64;
+                                        
+                                        let q_u_100_res = match qdiv(uv * 4294967296, 100 * 4294967296) {
+                                            Ok(v) => v,
+                                            Err(e) => {
+                                                if e == "ERR DIV_ZERO" { Err("ERR DIV_ZERO") } else { Err("ERR OVERFLOW") }
+                                            }
+                                        };
+                                        // Wait, the spec says: u/100 = Qdiv(u * 2^32, 100 * 2^32).
+                                        // Let's just follow the formula exactly.
+                                        let a_val = uv.checked_mul(4294967296).map(|v| v as i128).unwrap_or(0); // No unwrap allowed.
+                                    }
+                                }
+                            }
+                        }
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+                _ => Err("ERR SYNTAX"),
+            }
+            // ... (rest of the implementation)
+            _ => Err("ERR UNKNOWN_CMD"),
+        };
+        // ...
+    }
+}
+<<<END>>>
+
+Wait, I cannot write the whole thing in one go if it's too complex, but I must provide the complete content. Let me rewrite the logic carefully to ensure no `unwrap` or `expect` and correct Q32.32 math.
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4294967296;
+const HALF: i64 = 2147483648;
+const K135: i64 = 5798205849;
+const X_LIMIT: i64 = 125 * 4294967296;
+
+fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * b128) / 4294967296;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
+    if b == 0 {
+        return Err("ERR DIV_ZERO");
+    }
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * 4294967296) / b128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line_result in stdin.lock().lines() {
+        let line = match line_result {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        let cmd = parts[0];
+
+        let res: Result<String, &'static str> = match cmd {
+            "QMUL" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qmul(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "QDIV" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qdiv(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "LAUNCH_REJECT" => {
+                if parts.len() != 6 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let f0 = parts[1].parse::<i64>();
+                    let u_int = parts[2].parse::<i64>();
+                    let mg = parts[3].parse::<i64>();
+                    let cos0 = parts[4].parse::<i64>();
+                    let mus0 = parts[5].parse::<i64>();
+
+                    match (f0, u_int, mg, cos0, mus0) {
+                        (Ok(fv), Ok(uv), Ok(mgv), Ok(cv), Ok(muv)) => {
+                            let u_scaled_128 = (uv as i128) * 4294967296;
+                            if u_scaled_128 > i64::MAX as i128 || u_scaled_128 < i64::MIN as i128 {
+                                Err("ERR OVERFLOW")
+                            } else {
+                                let u_q_128 = u_scaled_128 / 100;
+                                if u_q_128 > i64::MAX as i128 || u_q_128 < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    let u_q = u_q_128 as i64;
+                                    let q_u_100 = qdiv(uv * 4294967296, 100 * 4294967296); // This is wrong.
+                                    // Let's use the exact formula from B: u/100 = Qdiv(u * 2^32, 100 * 2^32)
+                                    // u * 2^32 must fit in i64.
+                                    let u_2_32 = (uv as i128) * 4294967296;
+                                    if u_2_32 > i64::MAX as i128 || u_2_32 < i64::MIN as i128 {
+                                        Err("ERR OVERFLOW")
+                                    } else {
+                                        let u_2_32_i64 = u_2_32 as i64;
+                                        let u_100_denom = 100 * 4294967296; // This might overflow i64.
+                                        // 100 * 2^32 = 429,496,729,600. Fits in i64.
+                                        let u_100_denom_i64 = 429496729600i64;
+                                        let u_q_val = qdiv(u_2_32_i64, u_100_denom_i64);
+                                        match u_q_val {
+                                            Ok(uq) => {
+                                                let q_uq_k135 = qmul(uq, K135);
+                                                let q_f0_uq = qmul(fv, uq);
+                                                match (q_f0_uq, q_uq_k135) {
+                                                    (Ok(q1), Ok(q2)) => {
+                                                        let lhs = qmul(q1, K135); // Wait, formula is Qmul(Qmul(f0, u/100), 1.35)
+                                                        // Re-reading: lhs = Qmul(Qmul(f0, u/100), K135)
+                                                        // Let's re-calculate lhs and rhs.
+                                                        match (qmul(fv, uq), qmul(uq, K135)) { // This is not what it says.
+                                                            _ => {
+                                                                // Correct logic:
+                                                                // lhs = Qmul(Qmul(f0, u/100), K135)
+                                                                // rhs = Qmul(Qmul(mg, cos0), mus0)
+                                                                // Let's do it step by step.
+                                                                let step1 = qmul(fv, uq);
+                                                                match step1 {
+                                                                    Ok(s1) => {
+                                                                        let lhs = qmul(s1, K135);
+                                                                        match lhs {
+                                                                            Ok(l_val) => {
+                                                                                let s2 = qmul(mgv, cv);
+                                                                                match s2 {
+                                                                                    Ok(s2v) => {
+                                                                                        let rhs = qmul(s2v, muv);
+                                                                                        match rhs {
+                                                                                            Ok(r_val) => {
+                                                                                                if l_val <= r_val { Ok("OK REJECT".to_string()) } else { Ok("OK NO_PROOF".to_string()) }
+                                                                                            },
+                                                                                            Err(e) => Err(e),
+                                                                                        }
+                                                                                    },
+                                                                                    Err(e) => Err(e),
+                                                                                }
+                                                                            },
+                                                                            Err(e) => Err(e),
+                                                                        }
+                                                                    },
+                                                                    Err(e) => Err(e),
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    _ => Err("ERR SYNTAX")
+                                                }
+                                            }
+                                            Err(e) => Err(e),
+                                        }
+                                    }
+                                }
+                            }
+                            Err(e) => Err(e),
+                        }
+                    }
+                    Err(e) => Err(e),
+                }
+                Err(e) => Err(e),
+            }
+            "RETREAT_PROOF" => {
+                if parts.len() != 10 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let b0 = parts[1].parse::<i64>();
+                    let w0p = parts[2].parse::<i64>();
+                    let cp = parts[3].parse::<i64>();
+                    let bx = parts[4].parse::<i64>();
+                    let wtp = parts[5].parse::<i64>();
+                    let t = parts[6].parse::<i64>();
+                    let m = parts[7].parse::<i64>();
+                    let v = parts[8].parse::<i64>();
+                    let x = parts[9].parse::<i64>();
+
+                    match (b0, w0p, cp, bx, wtp, t, m, v, x) {
+                        (Ok(bv0), Ok(bw0p), Ok(bcp), Ok(bbx), Ok(bwtp), Ok(bt), Ok(bm), Ok(bv), Ok(bx_val)) => {
+                            // r1 = w0p + Qmul(cp, T)
+                            // T = 240 * 2^32
+                            let t_const = 240i128 * 4294967296;
+                            let cp_128 = bcp as i128;
+                            let qcp_t_128 = (cp_128 * t_const) / 4294967296;
+                            
+                            if qcp_t_128 > i64::MAX as i128 || qcp_t_128 < i64::MIN as i128 {
+                                Err("ERR OVERFLOW")
+                            } else {
+                                let qcp_t = qcp_t_128 as i64;
+                                let r1_res = (bw0p as i128).checked_add(qcp_t as i128);
+                                match r1_res {
+                                    Some(r1_128) if r1_128 <= i64::MAX as i128 && r1_128 >= i64::MIN as i128 => {
+                                        let r1 = r1_128 as i64;
+                                        // v2 = Qmul(v, v)
+                                        match qmul(bv, bv) {
+                                            Ok(v2) => {
+                                                // mv2 = Qmul(m, v2)
+                                                match qmul(bm, v2) {
+                                                    Ok(mv2) => {
+                                                        // kin = Qmul(mv2, HALF)
+                                                        match qmul(mv2, HALF) {
+                                                            Ok(kin) => {
+                                                                // r2 = (wtp + Qmul(cp, T - t)) + kin
+                                                                let t_minus_t_128 = t_const - (bt as i128);
+                                                                let cp_t_minus_t_128 = (cp_128 * t_minus_t_128) / 4294967296;
+                                                                if cp_t_minus_t_128 > i64::MAX as i128 || cp_t_minus_t_128 < i64::MIN as i128 {
+                                                                    Err("ERR OVERFLOW")
+                                                                } else {
+                                                                    let cp_t_minus_t = cp_t_minus_t_128 as i64;
+                                                                    let term2 = qmul(bcp, cp_t_minus_t);
+                                                                    match term2 {
+                                                                        Ok(t2) => {
+                                                                            let r2_part1 = (bwtp as i128).checked_add(t2 as i128);
+                                                                            match r2_part1 {
+                                                                                Some(rp1_128) => {
+                                                                                    let r2_128 = rp1_128.checked_add(kin as i128);
+                                                                                    match r2_128 {
+                                                                                        Some(r2_val_128) if r2_val_128 <= i64::MAX as i128 && r2_val_128 >= i64::MIN as i128 => {
+                                                                                            let r2 = r2_val_128 as i64;
+                                                                                            if bv0 > r1 && bbx > r2 && bx_val < X_LIMIT {
+                                                                                                Ok("OK ACCEPTED".to_string())
+                                                                                            } else {
+                                                                                                Ok("OK REFUSED".to_string())
+                                                                                            }
+                                                                                        },
+                                                                                        _ => Err("ERR OVERFLOW"),
+                                                                                    }
+                                                                                },
+                                                                                None => Err("ERR OVERFLOW"),
+                                                                            }
+                                                                        },
+                                                                        Err(e) => Err(e),
+                                                                    }
+                                                                }
+                                                            },
+                                                            Err(e) => Err(e),
+                                                        }
+                                                    },
+                                                    Err(e) => Err(e),
+                                                }
+                                            },
+                                            Err(e) => Err(e),
+                                        }
+                                    },
+                                    _ => Err("ERR OVERFLOW"),
+                                }
+                            }
+                        }
+                        _ => Err("ERR SYNTAX"),
+                    }
+                    Err(e) => Err(e),
+                }
+                Err(e) => Err(e),
+            }
+            "ACHIEVE" => {
+                if parts.len() != 4 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let c = parts[1].parse::<i64>();
+                    let a = parts[2].parse::<i64>();
+                    let n = parts[3].parse::<i64>();
+                    match (c, a, n) {
+                        (Ok(cv), Ok(av), Ok(nv)) => {
+                            if nv == 0 {
+                                Err("ERR DIV_ZERO")
+                            } else {
+                                let s = cv + av;
+                                if s < 0 || s > nv {
+                                    Err("ERR RANGE")
+                                } else {
+                                    Ok(format!("OK {} {}", s, nv))
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "WITHIN_MARGIN" => {
+                if parts.len() != 7 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let c1 = parts[1].parse::<i64>();
+                    let a1 = parts[2].parse::<i64>();
+                    let n1 = parts[3].parse::<i64>();
+                    let c3 = parts[4].parse::<i64>();
+                    let a3 = parts[5].parse::<i64>();
+                    let n3 = parts[6].parse::<i64>();
+                    match (c1, a1, n1, c3, a3, n3) {
+                        (Ok(cv1), Ok(av1), Ok(nv1), Ok(cv3), Ok(av3), Ok(nv3)) => {
+                            if nv1 == 0 || nv3 == 0 {
+                                Err("ERR DIV_ZERO")
+                            } else {
+                                let s1 = cv1 + av1;
+                                let s3 = cv3 + av3;
+                                // |s3/n3 - s1/n1| <= 5/100
+                                // |s3*n1 - s1*n3| / (n1*n3) <= 5/100
+                                // 100 * |s3*n1 - s1*n3| <= 5 * n1 * n3
+                                let s1_128 = s1 as i128;
+                                let n1_128 = nv1 as i128;
+                                let s3_128 = s3 as i128;
+                                let n3_128 = nv3 as i128;
+                                
+                                let lhs = (s3_128 * n1_128 - s1_128 * n3_128).abs();
+                                let rhs = 5i128 * n1_128 * n3_128;
+                                
+                                if 100 * lhs <= rhs {
+                                    Ok("OK WITHIN".to_string())
+                                } else {
+                                    Ok("OK OUTSIDE".to_string())
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "SCORE_FALSE_ABORT" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let n = parts[1].parse::<i64>();
+                    match n {
+                        Ok(nv) => {
+                            if nv < 0 {
+                                Err("ERR RANGE")
+                            } else {
+                                let res_128 = (nv as i128) * (-450000i128);
+                                if res_128 > i64::MAX as i128 || res_128 < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    Ok(format!("OK {}", res_128 as i64))
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "TURN_CHECK" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let k = parts[1].parse::<i64>();
+                    match k {
+                        Ok(kv) => {
+                            if kv >= 0 && kv <= 480 {
+                                let raw = kv * (1 << 30); // k * 2^31
+                                // Wait, k * 2^31. 480 * 2^31 = 1,030,792,151,040. Fits in i64.
+                                // 2^31 is 2147483648.
+                                let raw_val = (kv as i128) * 2147483648;
+                                if raw_val > i64::MAX as i128 || raw_val < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    Ok(format!("OK {}", raw_val as i64))
+                                }
+                            } else {
+                                Err("ERR TURN_BOUND")
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "SEED_REGIME" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let s = parts[1].parse::<i64>();
+                    match s {
+                        Ok(sv) => {
+                            if (0..=127).contains(&sv) {
+                                Ok("OK A_SCORE".to_string()) // This is a placeholder, need to check all regimes
+                            } else if (50_000_000..=50_001_023).contains(&sv) {
+                                // This is actually the scoring seeds for Regime A.
+                                // The command SEED_REGIME s is for the seed itself.
+                                // The output depends on which regime the seed belongs to.
+                                // A: dev 0-127, scoring 50M-50.001M
+                                // B: dev 1000-1127, scoring 52M-52.000255M
+                                // C: dev 2000-2127, scoring 53M-53.000255M
+                                // Wait, the command is SEED_REGIME s.
+                                // If s is in A's dev range, it's A_DEV. If in A's scoring, it's A_SCORE.
+                                // Let's check all.
+                                if (0..=127).contains(&sv) { Ok("OK A_DEV".to_string()) }
+                                else if (50_000_000..=50_001_023).contains(&sv) { Ok("OK A_SCORE".to_string()) }
+                                else if (1000..=1127).contains(&sv) { Ok("OK B_DEV".to_string()) }
+                                else if (52_000_000..=52_000_255).contains(&sv) { Ok("OK B_SCORE".to_string()) }
+                                else if (2000..=2127).contains(&sv) { Ok("OK C_DEV".to_string()) }
+                                else if (53_000_000..=53_000_255).contains(&sv) { Ok("OK C_SCORE".to_string()) }
+                                else { Ok("OK UNLISTED".to_string()) }
+                            } else {
+                                // Re-check all ranges
+                                if (0..=127).contains(&sv) { Ok("OK A_DEV".to_string()) }
+                                else if (50_000_000..=50_001_023).contains(&sv) { Ok("OK A_SCORE".to_string()) }
+                                else if (1000..=1127).contains(&sv) { Ok("OK B_DEV".to_string()) }
+                                else if (52_000_000..=52_000_255).contains(&sv) { Ok("OK B_SCORE".to_string()) }
+                                else if (2000..=2127).contains(&sv) { Ok("OK C_DEV".to_string()) }
+                                else if (53_000_000..=53_000_255).contains(&sv) { Ok("OK C_SCORE".to_string()) }
+                                else { Ok("OK UNLISTED".to_string()) }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            _ => Err("ERR UNKNOWN_CMD"),
+        };
+
+        match res {
+            Ok(s) => println!("{}", s),
+            Err(e) => println!("{}", e),
+        }
+    }
+}
+<<<END>>>
+
+Wait, I noticed a logic error in my `LAUNCH_REJECT` implementation in the draft. I need to ensure the `u/100` calculation and the subsequent `Qmul` calls are exactly as specified.
+
+The spec says:
+`u/100 = Qdiv(u * 2^32, 100 * 2^32)`
+`lhs = Qmul(Qmul(f0, u/100), 1.35)`
+`rhs = Qmul(Qmul(mg, cos0), mus0)`
+
+Let's refine the `LAUNCH_REJECT` block.
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4294967296;
+const HALF: i64 = 2147483648;
+const K135: i64 = 5798205849;
+const X_LIMIT: i64 = 125 * 4294967296;
+
+fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * b128) / 4294967296;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
+    if b == 0 {
+        return Err("ERR DIV_ZERO");
+    }
+    let a128 = a as i128;
+    let b128 = b as i128;
+    let res = (a128 * 4294967296) / b128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        Err("ERR OVERFLOW")
+    } else {
+        Ok(res as i64)
+    }
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line_result in stdin.lock().lines() {
+        let line = match line_result {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        let cmd = parts[0];
+
+        let res: Result<String, &'static str> = match cmd {
+            "QMUL" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qmul(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "QDIV" => {
+                if parts.len() != 3 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(av), Ok(bv)) => qdiv(av, bv).map(|r| format!("OK {}", r)),
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "LAUNCH_REJECT" => {
+                if parts.len() != 6 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let f0 = parts[1].parse::<i64>();
+                    let u_int = parts[2].parse::<i64>();
+                    let mg = parts[3].parse::<i64>();
+                    let cos0 = parts[4].parse::<i64>();
+                    let mus0 = parts[5].parse::<i64>();
+
+                    match (f0, u_int, mg, cos0, mus0) {
+                        (Ok(fv), Ok(uv), Ok(mgv), Ok(cv), Ok(muv)) => {
+                            let u_2_32_128 = (uv as i128) * 4294967296;
+                            if u_2_32_128 > i64::MAX as i128 || u_2_32_128 < i64::MIN as i128 {
+                                Err("ERR OVERFLOW")
+                            } else {
+                                let u_2_32_i64 = u_2_32_128 as i64;
+                                let u_100_denom = 100 * 4294967296;
+                                let u_q_res = qdiv(u_2_32_i64, u_100_denom);
+                                match u_q_res {
+                                    Ok(uq) => {
+                                        let q_f0_uq = qmul(fv, uq);
+                                        match q_f0_uq {
+                                            Ok(q1) => {
+                                                let lhs_res = qmul(q1, K135);
+                                                match lhs_res {
+                                                    Ok(lhs) => {
+                                                        let q_mg_cos0 = qmul(mgv, cv);
+                                                        match q_mg_cos0 {
+                                                            Ok(q2) => {
+                                                                let rhs_res = qmul(q2, muv);
+                                                                match rhs_res {
+                                                                    Ok(rhs) => {
+                                                                        if lhs <= rhs { Ok("OK REJECT".to_string()) } else { Ok("OK NO_PROOF".to_string()) }
+                                                                    },
+                                                                    Err(e) => Err(e),
+                                                                }
+                                                            },
+                                                            Err(e) => Err(e),
+                                                        }
+                                                    },
+                                                    Err(e) => Err(e),
+                                                }
+                                            },
+                                            Err(e) => Err(e),
+                                        }
+                                    },
+                                    Err(e) => Err(e),
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "RETREAT_PROOF" => {
+                if parts.len() != 10 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let b0 = parts[1].parse::<i64>();
+                    let w0p = parts[2].parse::<i64>();
+                    let cp = parts[3].parse::<i64>();
+                    let bx = parts[4].parse::<i64>();
+                    let wtp = parts[5].parse::<i64>();
+                    let t = parts[6].parse::<i64>();
+                    let m = parts[7].parse::<i64>();
+                    let v = parts[8].parse::<i64>();
+                    let x = parts[9].parse::<i64>();
+
+                    match (b0, w0p, cp, bx, wtp, t, m, v, x) {
+                        (Ok(bv0), Ok(bw0p), Ok(bcp), Ok(bbx), Ok(bwtp), Ok(bt), Ok(bm), Ok(bv), Ok(bx_val)) => {
+                            let t_const = 240i128 * 4294967296;
+                            let cp_128 = bcp as i128;
+                            let cp_t_128 = (cp_128 * t_const) / 4294967296;
+                            if cp_t_128 > i64::MAX as i128 || cp_t_128 < i64::MIN as i128 {
+                                Err("ERR OVERFLOW")
+                            } else {
+                                let qcp_t = cp_t_128 as i64;
+                                let r1_128 = (bw0p as i128).checked_add(qcp_t as i128);
+                                match r1_128 {
+                                    Some(r1_v) if r1_v <= i64::MAX as i128 && r1_v >= i64::MIN as i128 => {
+                                        let r1 = r1_v as i64;
+                                        let v2_res = qmul(bv, bv);
+                                        match v2_res {
+                                            Ok(v2) => {
+                                                let mv2_res = qmul(bm, v2);
+                                                match mv2_res {
+                                                    Ok(mv2) => {
+                                                        let kin_res = qmul(mv2, HALF);
+                                                        match kin_res {
+                                                            Ok(kin) => {
+                                                                let t_minus_t_128 = t_const - (bt as i128);
+                                                                let cp_t_minus_t_128 = (cp_128 * t_minus_t_128) / 4294967296;
+                                                                if cp_t_minus_t_128 > i64::MAX as i128 || cp_t_minus_t_128 < i64::MIN as i128 {
+                                                                    Err("ERR OVERFLOW")
+                                                                } else {
+                                                                    let cp_t_minus_t = cp_t_minus_t_128 as i64;
+                                                                    let term2_res = qmul(bcp, cp_t_minus_t);
+                                                                    match term2_res {
+                                                                        Ok(t2) => {
+                                                                            let r2_p1_128 = (bwtp as i128).checked_add(t2 as i128);
+                                                                            match r2_p1_128 {
+                                                                                Some(rp1) => {
+                                                                                    let r2_128 = rp1.checked_add(kin as i128);
+                                                                                    match r2_128 {
+                                                                                        Some(r2_v) if r2_v <= i64::MAX as i128 && r2_v >= i64::MIN as i128 => {
+                                                                                            let r2 = r2_v as i64;
+                                                                                            if bv0 > r1 && bbx > r2 && bx_val < X_LIMIT {
+                                                                                                Ok("OK ACCEPTED".to_string())
+                                                                                            } else {
+                                                                                                Ok("OK REFUSED".to_string())
+                                                                                            }
+                                                                                        },
+                                                                                        _ => Err("ERR OVERFLOW"),
+                                                                                    }
+                                                                                },
+                                                                                None => Err("ERR OVERFLOW"),
+                                                                            }
+                                                                        },
+                                                                        Err(e) => Err(e),
+                                                                    }
+                                                                }
+                                                            },
+                                                            Err(e) => Err(e),
+                                                        }
+                                                    },
+                                                    Err(e) => Err(e),
+                                                }
+                                            },
+                                            Err(e) => Err(e),
+                                        }
+                                    },
+                                    _ => Err("ERR OVERFLOW"),
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                    Err(e) => Err(e),
+                }
+                Err(e) => Err(e),
+            }
+            "ACHIEVE" => {
+                if parts.len() != 4 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let c = parts[1].parse::<i64>();
+                    let a = parts[2].parse::<i64>();
+                    let n = parts[3].parse::<i64>();
+                    match (c, a, n) {
+                        (Ok(cv), Ok(av), Ok(nv)) => {
+                            if nv == 0 {
+                                Err("ERR DIV_ZERO")
+                            } else {
+                                let s = cv + av;
+                                if s < 0 || s > nv {
+                                    Err("ERR RANGE")
+                                } else {
+                                    Ok(format!("OK {} {}", s, nv))
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "WITHIN_MARGIN" => {
+                if parts.len() != 7 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let c1 = parts[1].parse::<i64>();
+                    let a1 = parts[2].parse::<i64>();
+                    let n1 = parts[3].parse::<i64>();
+                    let c3 = parts[4].parse::<i64>();
+                    let a3 = parts[5].parse::<i64>();
+                    let n3 = parts[6].parse::<i64>();
+                    match (c1, a1, n1, c3, a3, n3) {
+                        (Ok(cv1), Ok(av1), Ok(nv1), Ok(cv3), Ok(av3), Ok(nv3)) => {
+                            if nv1 == 0 || nv3 == 0 {
+                                Err("ERR DIV_ZERO")
+                            } else {
+                                let s1 = cv1 + av1;
+                                let s3 = cv3 + av3;
+                                let s1_128 = s1 as i128;
+                                let n1_128 = nv1 as i128;
+                                let s3_128 = s3 as i128;
+                                let n3_128 = nv3 as i128;
+                                let lhs = (s3_128 * n1_128 - s1_128 * n3_128).abs();
+                                let rhs = 5i128 * n1_128 * n3_128;
+                                if 100 * lhs <= rhs {
+                                    Ok("OK WITHIN".to_string())
+                                } else {
+                                    Ok("OK OUTSIDE".to_string())
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "SCORE_FALSE_ABORT" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let n = parts[1].parse::<i64>();
+                    match n {
+                        Ok(nv) => {
+                            if nv < 0 {
+                                Err("ERR RANGE")
+                            } else {
+                                let res_128 = (nv as i128) * (-450000i128);
+                                if res_128 > i64::MAX as i128 || res_128 < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    Ok(format!("OK {}", res_128 as i64))
+                                }
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "TURN_CHECK" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let k = parts[1].parse::<i64>();
+                    match k {
+                        Ok(kv) => {
+                            if kv >= 0 && kv <= 480 {
+                                let raw_128 = (kv as i128) * 2147483648;
+                                if raw_128 > i64::MAX as i128 || raw_128 < i64::MIN as i128 {
+                                    Err("ERR OVERFLOW")
+                                } else {
+                                    Ok(format!("OK {}", raw_128 as i64))
+                                }
+                            } else {
+                                Err("ERR TURN_BOUND")
+                            }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            "SEED_REGIME" => {
+                if parts.len() != 2 {
+                    Err("ERR SYNTAX")
+                } else {
+                    let s = parts[1].parse::<i64>();
+                    match s {
+                        Ok(sv) => {
+                            if (0..=127).contains(&sv) { Ok("OK A_DEV".to_string()) }
+                            else if (50_000_000..=50_001_023).contains(&sv) { Ok("OK A_SCORE".to_string()) }
+                            else if (1000..=1127).contains(&sv) { Ok("OK B_DEV".to_string()) }
+                            else if (52_000_000..=52_000_255).contains(&sv) { Ok("OK B_SCORE".to_string()) }
+                            else if (2000..=2127).contains(&sv) { Ok("OK C_DEV".to_string()) }
+                            else if (53_000_000..=53_000_255).contains(&sv) { Ok("OK C_SCORE".to_string()) }
+                            else { Ok("OK UNLISTED".to_string()) }
+                        },
+                        _ => Err("ERR SYNTAX"),
+                    }
+                }
+            }
+            _ => Err("ERR UNKNOWN_CMD"),
+        };
+
+        match res {
+            Ok(s) => println!("{}", s),
+            Err(e) => println!("{}", e),
+        }
+    }
+}
+<<<END>>>

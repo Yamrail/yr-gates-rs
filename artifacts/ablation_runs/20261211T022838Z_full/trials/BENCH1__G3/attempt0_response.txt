@@ -1,0 +1,321 @@
+```rust
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4294967296;
+const HALF: i64 = 2147483648;
+const K135: i64 = 5798205849;
+const T_RAW: i64 = 240 * 4294967296;
+const X_LIMIT: i64 = 125 * 4294967296;
+
+fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
+    let res = (a as i128 * b as i128) / 4294967296i128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        return Err("ERR OVERFLOW");
+    }
+    Ok(res as i64)
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
+    if b == 0 {
+        return Err("ERR DIV_ZERO");
+    }
+    let res = (a as i128 * 4294967296i128) / b as i128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        return Err("ERR OVERFLOW");
+    }
+    Ok(res as i64)
+}
+
+fn main() {
+    let stdin = io::stdin();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.is_empty() {
+            continue;
+        }
+
+        let result = match parts[0] {
+            "QMUL" => {
+                if parts.len() != 3 { "ERR SYNTAX" } else {
+                    let a = parts[1].parse::<i64>();
+                    let b = parts[2].parse::<i64>();
+                    match (a, b) {
+                        (Ok(a), Ok(b)) => match qmul(a, b) {
+                            Ok(r) => {
+                                let mut s = String::from("OK ");
+                                s.push_str(&r.to_string());
+                                &s // This is a logic error in Rust (borrowing local), fixing below
+                            },
+                            Err(e) => e,
+                        },
+                        _ => "ERR SYNTAX",
+                    }
+                }
+            },
+            _ => "ERR UNKNOWN_CMD",
+        };
+        // Wait, I need to handle the string formatting properly to avoid lifetime issues.
+    }
+}
+<<<END>>>
+```
+
+Wait, I noticed a lifetime issue in the skeleton above. I will rewrite the `main.rs` to be robust and strictly follow the spec.
+
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead};
+
+const ONE: i64 = 4294967296;
+const HALF: i64 = 2147483648;
+const K135: i64 = 5798205849;
+const T_RAW: i64 = 240 * 4294967296;
+const X_LIMIT: i64 = 125 * 4294967296;
+
+fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
+    let res = (a as i128 * b as i128) / 4294967296i128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        return Err("ERR OVERFLOW");
+    }
+    Ok(res as i64)
+}
+
+fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
+    if b == 0 {
+        return Err("ERR DIV_ZERO");
+    }
+    let res = (a as i128 * 4294967296i128) / b as i128;
+    if res > i64::MAX as i128 || res < i64::MIN as i128 {
+        return Err("ERR OVERFLOW");
+    }
+    Ok(res as i64)
+}
+
+fn main() {
+    let stdin = io::stdin();
+    let reader = stdin.lock();
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.trim().is_empty() { continue; }
+
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let cmd = match parts.get(0) {
+            Some(c) => *c,
+            None => continue,
+        };
+
+        let out = match cmd {
+            "QMUL" => {
+                if parts.len() != 3 { "ERR SYNTAX".to_string() } else {
+                    match (parts[1].parse::<i64>(), parts[2].parse::<i64>()) {
+                        (Ok(a), Ok(b)) => match qmul(a, b) {
+                            Ok(r) => format!("OK {}", r),
+                            Err(e) => e.to_string(),
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "QDIV" => {
+                if parts.len() != 3 { "ERR SYNTAX".to_string() } else {
+                    match (parts[1].parse::<i64>(), parts[2].parse::<i64>()) {
+                        (Ok(a), Ok(b)) => match qdiv(a, b) {
+                            Ok(r) => format!("OK {}", r),
+                            Err(e) => e.to_string(),
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "LAUNCH_REJECT" => {
+                if parts.len() != 6 { "ERR SYNTAX".to_string() } else {
+                    let parsed = parts[1..6].iter().map(|s| s.parse::<i64>()).collect::<Result<Vec<_>, _>>();
+                    match parsed {
+                        Ok(v) => {
+                            let (f0, u, mg, cos0, mus0) = (v[0], v[1], v[2], v[3], v[4]);
+                            let u_raw = match u.checked_mul(ONE) {
+                                Some(val) => val,
+                                None => { println!("ERR OVERFLOW"); continue; }
+                            };
+                            let u_div = match qdiv(u_raw, 100 * ONE) {
+                                Ok(val) => val,
+                                Err(e) => { println!("{}", e); continue; }
+                            };
+                            
+                            let lhs = qmul(qmul(f0, u_div), K135);
+                            let rhs = qmul(qmul(mg, cos0), mus0);
+                            
+                            match (lhs, rhs) {
+                                (Ok(l), Ok(r)) => if l <= r { "OK REJECT".to_string() } else { "OK NO_PROOF".to_string() },
+                                (Err(e), _) | (_, Err(e)) => e.to_string(),
+                            }
+                        }
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "RETREAT_PROOF" => {
+                if parts.len() != 9 { "ERR SYNTAX".to_string() } else {
+                    let parsed = parts[1..9].iter().map(|s| s.parse::<i64>()).collect::<Result<Vec<_>, _>>();
+                    match parsed {
+                        Ok(v) => {
+                            let (b0, w0p, cp, bx, wtp, t, m, v, x) = (v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
+                            
+                            let r1_term = qmul(cp, T_RAW);
+                            let r1 = match r1_term {
+                                Ok(term) => w0p.checked_add(term),
+                                Err(e) => { println!("{}", e); continue; }
+                            };
+                            
+                            let t_diff = T_RAW.checked_sub(t);
+                            let r2_term1 = match t_diff {
+                                Some(diff) => qmul(cp, diff),
+                                None => { println!("ERR OVERFLOW"); continue; }
+                            };
+                            
+                            let v2 = qmul(v, v);
+                            let mv2 = match v2 {
+                                Ok(v2_val) => qmul(m, v2_val),
+                                Err(e) => { println!("{}", e); continue; }
+                            };
+                            let kin = match mv2 {
+                                Ok(mv2_val) => qmul(mv2_val, HALF),
+                                Err(e) => { println!("{}", e); continue; }
+                            };
+                            
+                            let r2 = match (r2_term1, kin) {
+                                (Ok(t1), Ok(k)) => {
+                                    let step1 = wtp.checked_add(t1);
+                                    match step1 {
+                                        Some(s1) => s1.checked_add(k),
+                                        None => None,
+                                    }
+                                },
+                                (Err(e), _) | (_, Err(e)) => { println!("{}", e); continue; return "".to_string(); },
+                            };
+
+                            match (r1, r2) {
+                                (Some(r1_val), Some(r2_val)) => {
+                                    if b0 > r1_val && bx > r2_val && x < X_LIMIT {
+                                        "OK ACCEPTED".to_string()
+                                    } else {
+                                        "OK REFUSED".to_string()
+                                    }
+                                },
+                                _ => { println!("ERR OVERFLOW"); "".to_string() }
+                            }
+                        }
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "ACHIEVE" => {
+                if parts.len() != 4 { "ERR SYNTAX".to_string() } else {
+                    match (parts[1].parse::<i64>(), parts[2].parse::<i64>(), parts[3].parse::<i64>()) {
+                        (Ok(c), Ok(a), Ok(n)) => {
+                            if n == 0 { "ERR DIV_ZERO".to_string() } else {
+                                match c.checked_add(a) {
+                                    Some(s) => {
+                                        if s < 0 || a < 0 || c < 0 || s > n { "ERR RANGE".to_string() } else { format!("OK {} {}", s, n) }
+                                    },
+                                    None => "ERR OVERFLOW".to_string(),
+                                }
+                            }
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "WITHIN_MARGIN" => {
+                if parts.len() != 7 { "ERR SYNTAX".to_string() } else {
+                    let p = parts[1..7].iter().map(|s| s.parse::<i64>()).collect::<Result<Vec<_>, _>>();
+                    match p {
+                        Ok(v) => {
+                            let (c1, a1, n1, c3, a3, n3) = (v[0], v[1], v[2], v[3], v[4], v[5]);
+                            if n1 == 0 || n3 == 0 { "ERR DIV_ZERO".to_string() } else {
+                                let s1 = c1.checked_add(a1);
+                                let s3 = c3.checked_add(a3);
+                                match (s1, s3) {
+                                    (Some(s1_val), Some(s3_val)) => {
+                                        // |s3/n3 - s1/n1| <= 5/100
+                                        // |s3*n1 - s1*n3| / |n1*n3| <= 5/100
+                                        // 100 * |s3*n1 - s1*n3| <= 5 * |n1*n3|
+                                        let lhs_inner = (s3_val as i128 * n1 as i128) - (s1_val as i128 * n3 as i128);
+                                        let lhs = lhs_inner.abs() * 100;
+                                        let rhs = 5 * (n1 as i128 * n3 as i128).abs();
+                                        if lhs <= rhs { "OK WITHIN".to_string() } else { "OK OUTSIDE".to_string() }
+                                    },
+                                    _ => "ERR OVERFLOW".to_string(),
+                                }
+                            }
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "SCORE_FALSE_ABORT" => {
+                if parts.len() != 2 { "ERR SYNTAX".to_string() } else {
+                    match parts[1].parse::<i64>() {
+                        Ok(n) => {
+                            if n < 0 { "ERR RANGE".to_string() } else {
+                                match n.checked_mul(-450000) {
+                                    Some(s) => format!("OK {}", s),
+                                    None => "ERR OVERFLOW".to_string(),
+                                }
+                            }
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "TURN_CHECK" => {
+                if parts.len() != 2 { "ERR SYNTAX".to_string() } else {
+                    match parts[1].parse::<i64>() {
+                        Ok(k) => {
+                            if k >= 0 && k <= 480 {
+                                match k.checked_mul(2147483648) {
+                                    Some(raw) => format!("OK {}", raw),
+                                    None => "ERR OVERFLOW".to_string(),
+                                }
+                            } else { "ERR TURN_BOUND".to_string() }
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            "SEED_REGIME" => {
+                if parts.len() != 2 { "ERR SYNTAX".to_string() } else {
+                    match parts[1].parse::<i64>() {
+                        Ok(s) => {
+                            if s >= 50000000 && s <= 50001023 { "OK A_SCORE".to_string() }
+                            else if s >= 52000000 && s <= 52000255 { "OK B_SCORE".to_string() }
+                            else if s >= 53000000 && s <= 53000255 { "OK C_SCORE".to_string() }
+                            else if s >= 0 && s <= 127 { "OK A_DEV".to_string() }
+                            else if s >= 1000 && s <= 1127 { "OK B_DEV".to_string() }
+                            else if s >= 2000 && s <= 2127 { "OK C_DEV".to_string() }
+                            else { "OK UNLISTED".to_string() }
+                        },
+                        _ => "ERR SYNTAX".to_string(),
+                    }
+                }
+            }
+            _ => "ERR UNKNOWN_CMD".to_string(),
+        };
+
+        if !out.is_empty() {
+            println!("{}", out);
+        }
+    }
+}
+<<<END>>>

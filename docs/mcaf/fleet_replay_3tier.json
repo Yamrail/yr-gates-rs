@@ -1,0 +1,470 @@
+{
+ "baselines": [
+  {
+   "attempts": 3,
+   "baseline": "T3-only",
+   "last_code": "PASS",
+   "latency_ms": 85316,
+   "micro_usd": 10645,
+   "run": 1,
+   "task": "BENCH1",
+   "tokens": 26421
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "BUILD_FAILED",
+   "latency_ms": 158787,
+   "micro_usd": 9501,
+   "run": 2,
+   "task": "BENCH1",
+   "tokens": 33846
+  },
+  {
+   "attempts": 2,
+   "baseline": "T3-only",
+   "last_code": "PASS",
+   "latency_ms": 60143,
+   "micro_usd": 5585,
+   "run": 3,
+   "task": "BENCH1",
+   "tokens": 18613
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "BLINDING_HOLD_WITH_REASON",
+   "latency_ms": 38836,
+   "micro_usd": 6420,
+   "run": 1,
+   "task": "BENCH2",
+   "tokens": 86427
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "TASK_ASSERTION_FAILED",
+   "latency_ms": 53058,
+   "micro_usd": 9368,
+   "run": 2,
+   "task": "BENCH2",
+   "tokens": 90834
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "BLINDING_HOLD_WITH_REASON",
+   "latency_ms": 38066,
+   "micro_usd": 7078,
+   "run": 3,
+   "task": "BENCH2",
+   "tokens": 89067
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "TASK_ASSERTION_FAILED",
+   "latency_ms": 163555,
+   "micro_usd": 10889,
+   "run": 1,
+   "task": "BENCH3",
+   "tokens": 42573
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "BUILD_FAILED",
+   "latency_ms": 115597,
+   "micro_usd": 8451,
+   "run": 2,
+   "task": "BENCH3",
+   "tokens": 41247
+  },
+  {
+   "attempts": 4,
+   "baseline": "T3-only",
+   "last_code": "BUILD_FAILED",
+   "latency_ms": 121860,
+   "micro_usd": 10178,
+   "run": 3,
+   "task": "BENCH3",
+   "tokens": 40620
+  },
+  {
+   "attempts": 1,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 219500,
+   "micro_usd": 0,
+   "run": 1,
+   "task": "BENCH1",
+   "tokens": 15759
+  },
+  {
+   "attempts": 4,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 486579,
+   "micro_usd": 0,
+   "run": 2,
+   "task": "BENCH1",
+   "tokens": 42112
+  },
+  {
+   "attempts": 1,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 72042,
+   "micro_usd": 0,
+   "run": 3,
+   "task": "BENCH1",
+   "tokens": 7363
+  },
+  {
+   "attempts": 2,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 146162,
+   "micro_usd": 0,
+   "run": 1,
+   "task": "BENCH2",
+   "tokens": 52090
+  },
+  {
+   "attempts": 1,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 78369,
+   "micro_usd": 0,
+   "run": 2,
+   "task": "BENCH2",
+   "tokens": 27293
+  },
+  {
+   "attempts": 1,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 72829,
+   "micro_usd": 0,
+   "run": 3,
+   "task": "BENCH2",
+   "tokens": 27000
+  },
+  {
+   "attempts": 3,
+   "baseline": "T4-only",
+   "last_code": "PASS",
+   "latency_ms": 841932,
+   "micro_usd": 0,
+   "run": 1,
+   "task": "BENCH3",
+   "tokens": 56007
+  },
+  {
+   "attempts": 4,
+   "baseline": "T4-only",
+   "last_code": "TASK_ASSERTION_FAILED",
+   "latency_ms": 1395771,
+   "micro_usd": 0,
+   "run": 2,
+   "task": "BENCH3",
+   "tokens": 86939
+  },
+  {
+   "attempts": 4,
+   "baseline": "T4-only",
+   "last_code": "BUILD_FAILED",
+   "latency_ms": 767459,
+   "micro_usd": 0,
+   "run": 3,
+   "task": "BENCH3",
+   "tokens": 56228
+  }
+ ],
+ "scenarios": [
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 1
+   },
+   "candidate": "26B",
+   "latency_ms": 327261,
+   "micro_usd": 9990,
+   "path": "T2>T3>T4",
+   "run": 1,
+   "scenario": "26B|BENCH1|run1",
+   "task": "BENCH1",
+   "tokens": 47237,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 2
+   },
+   "candidate": "26B",
+   "latency_ms": 319045,
+   "micro_usd": 7915,
+   "path": "T2>T3>T4",
+   "run": 2,
+   "scenario": "26B|BENCH1|run2",
+   "task": "BENCH1",
+   "tokens": 50535,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2
+   },
+   "candidate": "26B",
+   "latency_ms": 111941,
+   "micro_usd": 8491,
+   "path": "T2>T3",
+   "run": 3,
+   "scenario": "26B|BENCH1|run3",
+   "task": "BENCH1",
+   "tokens": 32903,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2
+   },
+   "candidate": "26B",
+   "latency_ms": 7382,
+   "micro_usd": 2853,
+   "path": "T2",
+   "run": 1,
+   "scenario": "26B|BENCH2|run1",
+   "task": "BENCH2",
+   "tokens": 42532,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2
+   },
+   "candidate": "26B",
+   "latency_ms": 7382,
+   "micro_usd": 2853,
+   "path": "T2",
+   "run": 2,
+   "scenario": "26B|BENCH2|run2",
+   "task": "BENCH2",
+   "tokens": 42532,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2
+   },
+   "candidate": "26B",
+   "latency_ms": 7382,
+   "micro_usd": 2853,
+   "path": "T2",
+   "run": 3,
+   "scenario": "26B|BENCH2|run3",
+   "task": "BENCH2",
+   "tokens": 42532,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 3
+   },
+   "candidate": "26B",
+   "latency_ms": 1343835,
+   "micro_usd": 19864,
+   "path": "T2>T3>T4",
+   "run": 1,
+   "scenario": "26B|BENCH3|run1",
+   "task": "BENCH3",
+   "tokens": 131054,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 4
+   },
+   "candidate": "26B",
+   "latency_ms": 1854548,
+   "micro_usd": 17513,
+   "path": "T2>T3>T4",
+   "run": 2,
+   "scenario": "26B|BENCH3|run2",
+   "task": "BENCH3",
+   "tokens": 161028,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 3
+   },
+   "candidate": "26B",
+   "latency_ms": 1077601,
+   "micro_usd": 18934,
+   "path": "T2>T3>T4",
+   "run": 3,
+   "scenario": "26B|BENCH3|run3",
+   "task": "BENCH3",
+   "tokens": 116750,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 1
+   },
+   "candidate": "31B",
+   "latency_ms": 302327,
+   "micro_usd": 10257,
+   "path": "T2>T3>T4",
+   "run": 1,
+   "scenario": "31B|BENCH1|run1",
+   "task": "BENCH1",
+   "tokens": 45992,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 2
+   },
+   "candidate": "31B",
+   "latency_ms": 294111,
+   "micro_usd": 8182,
+   "path": "T2>T3>T4",
+   "run": 2,
+   "scenario": "31B|BENCH1|run2",
+   "task": "BENCH1",
+   "tokens": 49290,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2
+   },
+   "candidate": "31B",
+   "latency_ms": 87007,
+   "micro_usd": 8758,
+   "path": "T2>T3",
+   "run": 3,
+   "scenario": "31B|BENCH1|run3",
+   "task": "BENCH1",
+   "tokens": 31658,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 2
+   },
+   "candidate": "31B",
+   "latency_ms": 199537,
+   "micro_usd": 9715,
+   "path": "T2>T3>T4",
+   "run": 1,
+   "scenario": "31B|BENCH2|run1",
+   "task": "BENCH2",
+   "tokens": 138245,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 1
+   },
+   "candidate": "31B",
+   "latency_ms": 139991,
+   "micro_usd": 10200,
+   "path": "T2>T3>T4",
+   "run": 2,
+   "scenario": "31B|BENCH2|run2",
+   "task": "BENCH2",
+   "tokens": 115406,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 1
+   },
+   "candidate": "31B",
+   "latency_ms": 123837,
+   "micro_usd": 10059,
+   "path": "T2>T3>T4",
+   "run": 3,
+   "scenario": "31B|BENCH2|run3",
+   "task": "BENCH2",
+   "tokens": 114540,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 3
+   },
+   "candidate": "31B",
+   "latency_ms": 991806,
+   "micro_usd": 10540,
+   "path": "T2>T3>T4",
+   "run": 1,
+   "scenario": "31B|BENCH3|run1",
+   "task": "BENCH3",
+   "tokens": 92521,
+   "verdict": "ACCEPTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 4
+   },
+   "candidate": "31B",
+   "latency_ms": 1502519,
+   "micro_usd": 8189,
+   "path": "T2>T3>T4",
+   "run": 2,
+   "scenario": "31B|BENCH3|run2",
+   "task": "BENCH3",
+   "tokens": 122495,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  },
+  {
+   "attempts_per_tier": {
+    "T2": 2,
+    "T3": 2,
+    "T4": 3
+   },
+   "candidate": "31B",
+   "latency_ms": 725572,
+   "micro_usd": 9610,
+   "path": "T2>T3>T4",
+   "run": 3,
+   "scenario": "31B|BENCH3|run3",
+   "task": "BENCH3",
+   "tokens": 78217,
+   "verdict": "HOLD:HOLD_BB_EXHAUSTED"
+  }
+ ],
+ "source": {
+  "T2_26B": "20261211T021330Z_full",
+  "T2_31B": "20261211T022838Z_full"
+ }
+}

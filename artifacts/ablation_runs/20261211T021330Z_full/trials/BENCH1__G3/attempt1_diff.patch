@@ -1,0 +1,294 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..3b7cd0e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,287 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++const ONE: i64 = 4294967296;
++const HALF: i64 = 2147483648;
++const K135: i64 = 5798205849;
++const T_CONST: i64 = 240 * 4294967296; // 240 * 2^32
++const X_LIMIT: i64 = 125 * 4294967296; // 125 * 2^32
++
++#[derive(Debug)]
++enum Error {
++    Overflow,
++    DivZero,
++    Syntax,
++    UnknownCmd,
++    Range,
++    TurnBound,
++}
++
++impl Error {
++    fn as_str(&self) -> &'static str {
++        match self {
++            Error::Overflow => "ERR OVERFLOW",
++            Error::DivZero => "ERR DIV_ZERO",
++            Error::Syntax => "ERR SYNTAX",
++            Error::UnknownCmd => "ERR UNKNOWN_CMD",
++            Error::Range => "ERR RANGE",
++            Error::TurnBound => "ERR TURN_BOUND",
++        }
++    }
++}
++
++fn qmul(a: i64, b: i64) -> Result<i64, Error> {
++    let a128 = a as i128;
++    let b128 = b as i128;
++    let res = (a128 * b128) / 4294967296;
++    if res > i64::MAX as i128 || res < i64::MIN as i128 {
++        Err(Error::Overflow)
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn qdiv(a: i64, b: i64) -> Result<i64, Error> {
++    if b == 0 {
++        return Err(Error::DivZero);
++    }
++    let a128 = a as i128;
++    let b128 = b as i128;
++    let res = (a128 * 4294967296) / b128;
++    if res > i64::MAX as i128 || res < i64::MIN as i128 {
++        Err(Error::Overflow)
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn parse_i64(s: &str) -> Result<i64, Error> {
++    s.parse::<i64>().map_err(|_| Error::Syntax)
++}
++
++fn main() {
++    let stdin = io::stdin();
++    for line in stdin.lock().lines() {
++        let line = match line {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        if line.trim().is_empty() {
++            continue;
++        }
++
++        let parts: Vec<&str> = line.split_whitespace().collect();
++        if parts.is_empty() {
++            continue;
++        }
++
++        let result = match parts[0] {
++            "QMUL" => {
++                if parts.len() != 3 {
++                    Err(Error::Syntax)
++                } else {
++                    let a = parse_i64(parts[1])?;
++                    let b = parse_i64(parts[2])?;
++                    qmul(a, b).map(|r| format!("OK {}", r))
++                }
++            }
++            "QDIV" => {
++                if parts.len() != 3 {
++                    Err(Error::Syntax)
++                } else {
++                    let a = parse_i64(parts[1])?;
++                    let b = parse_i64(parts[2])?;
++                    qdiv(a, b).map(|r| format!("OK {}", r))
++                }
++            }
++            "LAUNCH_REJECT" => {
++                if parts.len() != 6 {
++                    Err(Error::Syntax)
++                } else {
++                    let f0 = parse_i64(parts[1])?;
++                    let u_raw = parse_i64(parts[2])?;
++                    let mg = parse_i64(parts[3])?;
++                    let cos0 = parse_i64(parts[4])?;
++                    let mus0 = parse_i64(parts[5])?;
++
++                    let u_scaled = u_raw.checked_mul(4294967296).ok_or(Error::Overflow)?;
++                    let u_div_100 = qdiv(u_scaled, 100)?;
++                    
++                    let lhs_inner = qmul(f0, u_div_100)?;
++                    let lhs = qmul(lhs_inner, K135)?;
++                    
++                    let rhs_inner = qmul(mg, cos0)?;
++                    let rhs = qmul(rhs_inner, mus0)?;
++
++                    if lhs <= rhs {
++                        Ok("OK REJECT".to_string())
++                    } else {
++                        Ok("OK NO_PROOF".to_string())
++                    }
++                }
++            }
++            "RETREAT_PROOF" => {
++                if parts.len() != 11 {
++                    Err(Error::Syntax)
++                } else {
++                    let b0 = parse_i64(parts[1])?;
++                    let w0p = parse_i64(parts[2])?;
++                    let cp = parse_i64(parts[3])?;
++                    let bx = parse_i64(parts[4])?;
++                    let wtp = parse_i64(parts[5])?;
++                    let t = parse_i64(parts[6])?;
++                    let m = parse_i64(parts[7])?;
++                    let v = parse_i64(parts[8])?;
++                    let x = parse_i64(parts[9])?;
++
++                    let term1 = qmul(cp, T_CONST)?;
++                    let r1 = w0p.checked_add(term1).ok_or(Error::Overflow)?;
++
++                    let v2 = qmul(v, v)?;
++                    let mv2 = qmul(m, v2)?;
++                    let kin = qmul(mv2, HALF)?;
++
++                    let t_diff = T_CONST.checked_sub(t).ok_or(Error::Overflow)?;
++                    let term2 = qmul(cp, t_diff)?;
++                    let r2_sum = wtp.checked_add(term2).ok_or(Error::Overflow)?;
++                    let r2 = r2_sum.checked_add(kin).ok_or(Error::Overflow)?;
++
++                    if b0 > r1 && bx > r2 && x < X_LIMIT {
++                        Ok("OK ACCEPTED".to_string())
++                    } else {
++                        Ok("OK REFUSED".to_string())
++                    }
++                }
++            }
++            "ACHIEVE" => {
++                if parts.len() != 4 {
++                    Err(Error::Syntax)
++                } else {
++                    let c = parse_i64(parts[1])?;
++                    let a = parse_i64(parts[2])?;
++                    let n = parse_i64(parts[3])?;
++                    if n == 0 {
++                        Err(Error::DivZero)
++                    } else {
++                        let s = c.checked_add(a).ok_or(Error::Overflow)?;
++                        if c < 0 || a < 0 || s > n {
++                            Err(Error::Range)
++                        } else {
++                            Ok(format!("OK {} {}", s, n))
++                        }
++                    }
++                }
++            }
++            "WITHIN_MARGIN" => {
++                if parts.len() != 7 {
++                    Err(Error::Syntax)
++                } else {
++                    let c1 = parse_i64(parts[1])?;
++                    let a1 = parse_i64(parts[2])?;
++                    let n1 = parse_i64(parts[3])?;
++                    let c3 = parse_i64(parts[4])?;
++                    let a3 = parse_i64(parts[5])?;
++                    let n3 = parse_i64(parts[6])?;
++
++                    if n1 == 0 || n3 == 0 {
++                        Err(Error::DivZero)
++                    } else {
++                        let s1 = c1.checked_add(a1).ok_or(Error::Overflow)?;
++                        let s3 = c3.checked_add(a3).ok_or(Error::Overflow)?;
++                        
++                        // |s3/n3 - s1/n1| <= 5/100  => |s3*n1 - s1*n3| <= 5 * n1 * n3 / 100
++                        // To avoid float, use: 100 * |s3*n1 - s1*n3| <= 5 * n1 * n3
++                        let term_a = (s3 as i128) * (n1 as i128);
++                        let term_b = (s1 as i128) * (n3 as i128);
++                        let diff = (term_a - term_b).abs();
++                        let lhs = 100 * diff;
++                        let rhs = 5 * (n1 as i128) * (n3 as i128);
++
++                        if lhs <= rhs {
++                            Ok("OK WITHIN".to_string())
++                        } else {
++                            Ok("OK OUTSIDE".to_string())
++                        }
++                    }
++                }
++            }
++            "SCORE_FALSE_ABORT" => {
++                if parts.len() != 2 {
++                    Err(Error::Syntax)
++                } else {
++                    let n = parse_i64(parts[1])?;
++                    if n < 0 {
++                        Err(Error::Range)
++                    } else {
++                        let s = (n as i128) * (-450000i128);
++                        if s > i64::MAX as i128 || s < i64::MIN as i128 {
++                            Err(Error::Overflow)
++                        } else {
++                            Ok(format!("OK {}", s as i64))
++                        }
++                    }
++                }
++            }
++            "TURN_CHECK" => {
++                if parts.len() != 2 {
++                    Err(Error::Syntax)
++                } else {
++                    let k = parse_i64(parts[1])?;
++                    if k < 0 || k > 480 {
++                        Err(Error::TurnBound)
++                    } else {
++                        let raw = k.checked_mul(1073741824).ok_or(Error::Overflow)?;
++                        Ok(format!("OK {}", raw))
++                    }
++                }
++            }
++            "SEED_REGIME" => {
++                if parts.len() != 2 {
++                    Err(Error::Syntax)
++                } else {
++                    let s = parse_i64(parts[1])?;
++                    match parts[1] {
++                        "A_SCORE" | "A_DEV" => {
++                            if (50_000_000..=50_001_023).contains(&s) || (0..=127).contains(&s) {
++                                // The spec says A_SCORE/A_DEV are outputs for SEED_REGIME s
++                                // But the command is SEED_REGIME s. 
++                                // The logic is: if s is in A range, return A_...
++                                // However, the command is SEED_REGIME s. 
++                                // The output depends on the value of s.
++                            }
++                        }
++                        _ => {}
++                    }
++                    // Re-reading: SEED_REGIME s returns one of the OK strings based on s.
++                    // The command is SEED_REGIME s.
++                    // A: dev 0-127, score 50,000,000-50,001,023
++                    // B: dev 1,000-1,127, score 52,000,000-52,000,255
++                    // C: dev 2,000-2,127, score 53,000,000-53,000,255
++                    
++                    // The command is SEED_REGIME s. The output is the type of seed.
++                    // But the command doesn't specify which type (A/B/C) to return.
++                    // Looking at the table: SEED_REGIME s -> OK A_SCORE etc.
++                    // This implies the command is SEED_REGIME s and we must determine if s is A_SCORE, A_DEV, etc.
++                    // But a seed can't be both A_SCORE and A_DEV.
++                    // Wait, the command is SEED_REGIME s. The output is the category.
++                    // If s is in A_SCORE range, return OK A_SCORE.
++                    // If s is in A_DEV range, return OK A_DEV.
++                    
++                    let res = if (0..=127).contains(&s) { "OK A_DEV" }
++                    else if (50_000_000..=50_001_023).contains(&s) { "OK A_SCORE" }
++                    else if (1000..=1127).contains(&s) { "OK B_DEV" }
++                    else if (52_000_000..=52_000_255).contains(&s) { "OK B_SCORE" }
++                    else if (2000..=2127).contains(&s) { "OK C_DEV" }
++                    else if (53_000_000..=53_000_255).contains(&s) { "OK C_SCORE" }
++                    else { "OK UNLISTED" };
++                    Ok(res.to_string())
++                }
++            }
++            _ => Err(Error::UnknownCmd),
++        };
++
++        match result {
++            Ok(msg) => println!("{}", msg),
++            Err(e) => println!("{}", e.as_str()),
++        }
++    }
++}

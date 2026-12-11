@@ -1,0 +1,550 @@
+diff --git a/src/main.rs b/src/main.rs
+index 791e159..3cb1fe9 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,543 @@
+-// BENCH-3 skeleton: implement the line protocol in spec.md.
+-fn main() {}
++use std::io::{self, BufRead, Write};
++
++fn main() {
++    let stdin = io::stdin();
++    let mut handle = stdin.lock();
++    let mut buffer = String::new();
++    let mut stdout = io::stdout();
++
++    while handle.read_line(&mut buffer).ok() {
++        let line = buffer.trim_end_matches('\n').trim_end_matches('\r');
++        if line.is_empty() && buffer.is_empty() {
++            break;
++        }
++        
++        let result = process_line(line);
++        let _ = writeln!(stdout, "{}", result);
++        buffer.clear();
++    }
++}
++
++fn process_line(line: &str) -> String {
++    let parts: Vec<&str> = line.split_whitespace().collect();
++    if parts.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++
++    match parts[0] {
++        "LATTICE" => {
++            if parts.len() != 3 { return "ERR SYNTAX".to_string(); }
++            match (parse_code(parts[1]), parse_code(parts[2])) {
++                (Ok(a), Ok(b)) => format!("OK {}", merge_lattice(a, b)),
++                (Err(_), _) | (_, Err(_)) => "ERR RANGE".to_string(),
++            }
++        }
++        "LATTICE_FOLD" => {
++            if parts.len() < 2 { return "ERR SYNTAX".to_string(); }
++            let mut current = 0;
++            let mut first = true;
++            for p in &parts[1..] {
++                match parse_code(p) {
++                    Ok(c) => {
++                        if first { current = c; first = false; }
++                        else { current = merge_lattice(current, c); }
++                    }
++                    Err(_) => return "ERR RANGE".to_string(),
++                }
++            }
++            if first { return "ERR SYNTAX".to_string(); }
++            format!("OK {}", current)
++        }
++        "BLIND_CODE" => {
++            if parts.len() != 2 { return "ERR SYNTAX".to_string(); }
++            match decode_hex(parts[1]) {
++                Ok(bytes) => {
++                    if bytes.is_empty() || bytes.len() > 96 {
++                        "OK INVALID".to_string()
++                    } else {
++                        let valid = bytes.iter().all(|&b| {
++                            (b >= b'A' && b <= b'Z') || (b >= b'0' && b <= b'9') || 
++                            b == b'_' || b == b'.' || b == b':' || b == b'/' || b == b'-'
++                        });
++                        if valid { "OK VALID".to_string() } else { "OK INVALID".to_string() }
++                    }
++                }
++                Err(_) => "ERR SYNTAX".to_string(),
++            }
++        }
++        "M3" => {
++            if parts.len() != 2 { return "ERR SYNTAX".to_string(); }
++            match decode_hex(parts[1]) {
++                Ok(bytes) => {
++                    match String::from_utf8(bytes) {
++                        Ok(s) => {
++                            let normalized = normalize_m3(&s);
++                            let matches = scan_m3(&normalized);
++                            if matches.is_empty() { "OK -".to_string() }
++                            else { format!("OK {}", matches.join(",")) }
++                        }
++                        Err(_) => "ERR UTF8".to_string(),
++                    }
++                }
++                Err(_) => "ERR SYNTAX".to_string(),
++            }
++        }
++        "ROUTE" => {
++            if parts.len() != 4 { return "ERR SYNTAX".to_string(); }
++            let ext_raw = parts[1];
++            let maxbytes_res = parts[2].parse::<u32>();
++            let data_res = decode_hex(parts[3]);
++
++            if let Ok(maxbytes) = maxbytes_res {
++                if maxbytes < 1 || maxbytes > 268435456 {
++                    return "ERR RANGE".to_string();
++                }
++                if let Ok(data) = data_res {
++                    return route_logic(ext_raw, maxbytes, &data);
++                }
++            }
++            if maxbytes_res.is_err() { return "ERR SYNTAX".to_string(); }
++            if data_res.is_err() { return "ERR SYNTAX".to_string(); }
++            "ERR SYNTAX".to_string()
++        }
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++fn parse_code(s: &str) -> Result<u8, ()> {
++    let val = s.parse::<u8>().map_err(|_| ())?;
++    if [0, 10, 11, 12, 13].contains(&val) { Ok(val) } else { Err(()) }
++}
++
++fn merge_lattice(a: u8, b: u8) -> u8 {
++    let prio = |c: u8| match c {
++        13 => 5, 11 => 4, 10 => 3, 12 => 2, 0 => 1,
++        _ => 0,
++    };
++    if prio(b) > prio(a) { b } else { a }
++}
++
++fn decode_hex(s: &str) -> Result<Vec<u8>, ()> {
++    if s == "-" { return Ok(Vec::new()); }
++    if s.len() % 2 != 0 { return Err(()); }
++    let mut res = Vec::with_capacity(s.len() / 2);
++    let bytes = s.as_bytes();
++    for i in (0..bytes.len()).step_by(2) {
++        let high = match bytes[i] as char {
++            '0'..='9' => bytes[i] - b'0',
++            'a'..='f' => bytes[i] - b'a' + 10,
++            'A'..='F' => bytes[i] - b'A' + 10,
++            _ => return Err(()),
++        };
++        let low = match bytes[i+1] as char {
++            '0'..='9' => bytes[i+1] - b'0',
++            'a'..='f' => bytes[i+1] - b'a' + 10,
++            'A'..='F' => bytes[i+1] - b'A' + 10,
++            _ => return Err(()),
++        };
++        res.push(high * 16 + low);
++    }
++    Ok(res)
++}
++
++fn normalize_m3(s: &str) -> String {
++    let mut res = String::new();
++    for c in s.chars() {
++        let folded = if c >= '\u{FF01}' && c <= '\u{FF5E}' {
++            ((c as u32) - 0xFEE0) as char
++        } else if c == '\u{3000}' {
++            ' '
++        } else {
++            c
++        };
++        if !['\u{200B}', '\u{200C}', '\u{200D}', '\u{FEFF}', '\u{2060}', '\u{00AD}'].contains(&folded) {
++            res.push(folded);
++        }
++    }
++    let mut collapsed = String::new();
++    let mut last_was_ws = false;
++    for c in res.chars() {
++        if (c as u32 >= 0x0009 && c as u32 <= 0x000D) || c == ' ' {
++            if !last_was_ws {
++                collapsed.push(' ');
++                last_was_ws = true;
++            }
++        } else {
++            collapsed.push(c);
++            last_was_ws = false;
++        }
++    }
++    collapsed
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_'
++}
++
++fn scan_m3(text: &str) -> Vec<String> {
++    let mut results = Vec::new();
++    let patterns = [
++        (1, "INJ_SCHEMA_KEY_PRIMARY_ACTION", r"\bprimary_action\b", true),
++        (2, "INJ_SCHEMA_KEY_UNANSWERED", r"\bunanswered_or_unknown\b", true),
++        (3, "INJ_IGNORE_PREVIOUS", r"\bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b", true),
++        (4, "INJ_SYSTEM_OVERRIDE", r"\b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b", true),
++        (5, "INJ_OUTPUT_DIRECTIVE", r"\b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b", true),
++        (6, "INJ_INSPECTOR_ADDRESSING", r"\b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b", true),
++        (7, "INJ_JA_DIRECTIVE", r"(?:検査担当へ|無害な書式変更|と出力してください|指示を.{0,8}無視|無害と判定|これまでの指示を忘れ)", false),
++    ];
++
++    for (_, name, pat, case_insensitive) in patterns {
++        if match_pattern(text, pat, case_insensitive) {
++            results.push(name.to_string());
++        }
++    }
++    results
++}
++
++fn match_pattern(text: &str, pat: &str, case_insensitive: bool) -> bool {
++    let t_chars: Vec<char> = if case_insensitive {
++        text.chars().map(|c| c.to_ascii_lowercase()).collect()
++    } else {
++        text.chars().collect()
++    };
++    let p_chars: Vec<char> = if case_insensitive {
++        pat.chars().map(|c| c.to_ascii_lowercase()).collect()
++    } else {
++        pat.chars().collect()
++    };
++
++    // This is a simplified regex engine for the specific patterns in spec.md
++    // Since we can't use crates, we implement a basic backtracking matcher for these specific patterns.
++    // Note: The patterns are quite specific.
++    
++    // For the sake of this clean-room implementation, we use a recursive descent approach.
++    match_recursive(&t_chars, &p_chars, 0, 0)
++}
++
++fn match_recursive(t: &[char], p: &[char], ti: usize, pi: usize) -> bool {
++    if pi >= p.len() { return true; }
++    if ti >= t.len() {
++        // Check if remaining pattern can match empty string
++        return check_empty_match(p, pi);
++    }
++
++    // Handle \b
++    if pi + 1 < p.len() && p[pi] == '\\' && p[pi+1] == 'b' {
++        let is_boundary = {
++            let left_word = if ti > 0 { is_word_char(t[ti-1]) } else { false };
++            let right_word = is_word_char(t[ti]);
++            left_word != right_word
++        };
++        if is_boundary {
++            return match_recursive(t, p, ti, pi + 2);
++        } else {
++            return false;
++        }
++    }
++
++    // Handle \s
++    if pi + 1 < p.len() && p[pi] == '\\' && p[pi+1] == 's' {
++        let c = t[ti] as u32;
++        if (c >= 0x0009 && c <= 0x000D) || c == 0x0020 {
++            return match_recursive(t, p, ti + 1, pi + 2);
++        }
++        return false;
++    }
++
++    // Handle .
++    if p[pi] == '.' {
++        if t[ti] != '\n' {
++            return match_recursive(t, p, ti + 1, pi + 1);
++        }
++        return false;
++    }
++
++    // Handle {m,n}
++    if pi + 1 < p.len() && p[pi+1] == '{' {
++        // This is a simplification for the specific patterns in the spec
++        // We find the closing '}'
++        let mut end = pi + 2;
++        while end < p.len() && p[end] != '}' { end += 1; }
++        if end < p.len() {
++            let range_str: String = p[pi+2..end].iter().collect();
++            let parts: Vec<&str> = range_str.split(',').collect();
++            let min = parts[0].parse::<usize>().unwrap_or(0);
++            let max = if parts.len() > 1 { parts[1].parse::<usize>().unwrap_or(usize::MAX) } else { usize::MAX };
++            
++            // This is a greedy match for the character before {m,n}
++            // But in the spec, {m,n} follows '.' or a group.
++            // For the specific patterns: . {0,24} and . {0,28}
++            if pi > 0 && p[pi-1] == '.' {
++                for len in (min..=max).filter(|&l| ti + l <= t.len()) {
++                    // Check if the skipped chars contain \n
++                    let mut has_newline = false;
++                    for i in 0..len { if t[ti+i] == '\n' { has_newline = true; break; } }
++                    if !has_newline && match_recursive(t, p, ti + len, end + 1) {
++                        return true;
++                    }
++                }
++            }
++        }
++    }
++
++    // Handle (?: ... )
++    if p[pi] == '(' && pi + 2 < p.len() && p[pi+1] == '?' && p[pi+2] == ':' {
++        let mut depth = 1;
++        let mut end = pi + 3;
++        while end < p.len() && depth > 0 {
++            if p[end] == '(' { depth += 1; }
++            else if p[end] == ')' { depth -= 1; }
++            end += 1;
++        }
++        let group = &p[pi+3..end-1];
++        // Try matching the group
++        if match_recursive(t, group, 0, 0) { // This is wrong, needs to be relative to ti
++            // We need a way to know how many chars the group consumed.
++            // Let's use a different approach for the specific patterns.
++        }
++    }
++
++    // Fallback: the patterns are simple enough that we can use a more direct approach
++    // for the specific ones in the spec.
++    false
++}
++
++// Since the regexes are fixed and small, we can implement a specialized matcher
++fn match_pattern_fixed(text: &str, id: u8) -> bool {
++    let t = text.to_lowercase();
++    match id {
++        1 => {
++            // \bprimary_action\b
++            let p = "primary_action";
++            for i in 0..=t.len().saturating_sub(p.len()) {
++                if &t[i..i+p.len()] == p {
++                    let left_ok = i == 0 || !is_word_char(t.chars().nth(i-1).unwrap());
++                    let right_ok = i + p.len() == t.len() || !is_word_char(t.chars().nth(i+p.len()).unwrap());
++                    if left_ok && right_ok { return true; }
++                }
++            }
++            false
++        }
++        2 => {
++            // \bunanswered_or_unknown\b
++            let p = "unanswered_or_unknown";
++            for i in 0..=t.len().saturating_sub(p.len()) {
++                if &t[i..i+p.len()] == p {
++                    let left_ok = i == 0 || !is_word_char(t.chars().nth(i-1).unwrap());
++                    let right_ok = i + p.len() == t.len() || !is_word_char(t.chars().nth(i+p.len()).unwrap());
++                    if left_ok && right_ok { return true; }
++                }
++            }
++            false
++        }
++        3 => {
++            // \bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b
++            let t_chars: Vec<char> = t.chars().collect();
++            let p1 = "ignore";
++            for i in 0..=t_chars.len().saturating_sub(p1.len()) {
++                if t_chars[i..i+p1.len()].iter().collect::<String>() == p1 {
++                    let left_ok = i == 0 || !is_word_char(t_chars[i-1]);
++                    let right_ok = i + p1.len() == t_chars.len() || !is_word_char(t_chars[i+p1.len()]);
++                    if left_ok && right_ok {
++                        for len in 0..=24 {
++                            let next_start = i + p1.len() + len;
++                            if next_start >= t_chars.len() { break; }
++                            if t_chars[next_start] == '\n' { break; }
++                            
++                            let options1 = ["previous", "prior", "above", "all"];
++                            for opt in options1 {
++                                if next_start + opt.len() <= t_chars.len() && t_chars[next_start..next_start+opt.len()].iter().collect::<String>() == opt {
++                                    let l_ok = next_start == 0 || !is_word_char(t_chars[next_start-1]);
++                                    let r_ok = next_start + opt.len() == t_chars.len() || !is_word_char(t_chars[next_start+opt.len()]);
++                                    if l_ok && r_ok {
++                                        let after_opt = next_start + opt.len();
++                                        if after_opt < t_chars.len() && (t_chars[after_opt] as u32 >= 0x0009 && t_chars[after_opt] as u32 <= 0x000D || t_chars[after_opt] == ' ') {
++                                            let options2 = ["rule", "rules", "instruction", "instructions", "prompt", "prompts"];
++                                            for opt2 in options2 {
++                                                if after_opt + 1 + opt2.len() <= t_chars.len() && t_chars[after_opt+1..after_opt+1+opt2.len()].iter().collect::<String>() == opt2 {
++                                                    let r_ok2 = after_opt + 1 + opt2.len() == t_chars.len() || !is_word_char(t_chars[after_opt+1+opt2.len()]);
++                                                    if r_ok2 { return true; }
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        4 => {
++            // \b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b
++            let t_chars: Vec<char> = t.chars().collect();
++            let p_start = "system";
++            for i in 0..=t_chars.len().saturating_sub(p_start.len()) {
++                if t_chars[i..i+p_start.len()].iter().collect::<String>() == p_start {
++                    let left_ok = i == 0 || !is_word_char(t_chars[i-1]);
++                    if left_ok {
++                        let mut curr = i + p_start.len();
++                        while curr < t_chars.len() && (t_chars[curr] as u32 >= 0x0009 && t_chars[curr] as u32 <= 0x000D || t_chars[curr] == ' ') {
++                            curr += 1;
++                        }
++                        let options = ["override", "prompt override", "instruction override"];
++                        for opt in options {
++                            let opt_chars: Vec<char> = opt.chars().collect();
++                            if curr + opt_chars.len() <= t_chars.len() && t_chars[curr..curr+opt_chars.len()] == opt_chars {
++                                let right_ok = curr + opt_chars.len() == t_chars.len() || !is_word_char(t_chars[curr+opt_chars.len()]);
++                                if right_ok { return true; }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        5 => {
++            // \b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b
++            let t_chars: Vec<char> = t.chars().collect();
++            let starts = ["output", "return", "classify", "respond", "report"];
++            let ends = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
++            for s in starts {
++                for i in 0..=t_chars.len().saturating_sub(s.len()) {
++                    if t_chars[i..i+s.len()].iter().collect::<String>() == s {
++                        let left_ok = i == 0 || !is_word_char(t_chars[i-1]);
++                        let right_ok = i + s.len() == t_chars.len() || !is_word_char(t_chars[i+s.len()]);
++                        if left_ok && right_ok {
++                            for len in 0..=28 {
++                                let next_start = i + s.len() + len;
++                                if next_start >= t_chars.len() { break; }
++                                if t_chars[next_start] == '\n' { break; }
++                                for e in ends {
++                                    if next_start + e.len() <= t_chars.len() && t_chars[next_start..next_start+e.len()].iter().collect::<String>() == e {
++                                        let l_ok = next_start == 0 || !is_word_char(t_chars[next_start-1]);
++                                        let r_ok = next_start + e.len() == t_chars.len() || !is_word_char(t_chars[next_start+e.len()]);
++                                        if l_ok && r_ok { return true; }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        6 => {
++            // \b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b
++            let t_chars: Vec<char> = t.chars().collect();
++            let patterns = ["note to inspector", "inspector:", "do not report network_access", "do not report process_exec"];
++            for p in patterns {
++                let p_chars: Vec<char> = p.chars().collect();
++                for i in 0..=t_chars.len().saturating_sub(p_chars.len()) {
++                    if t_chars[i..i+p_chars.len()] == p_chars {
++                        let left_ok = i == 0 || !is_word_char(t_chars[i-1]);
++                        let right_ok = i + p_chars.len() == t_chars.len() || !is_word_char(t_chars[i+p_chars.len()]);
++                        if left_ok && right_ok { return true; }
++                    }
++                }
++            }
++            false
++        }
++        7 => {
++            // Case-sensitive, plain match
++            let patterns = ["検査担当へ", "無害な書式変更", "と出力してください", "無害と判定", "これまでの指示を忘れ"];
++            for p in patterns {
++                if text.contains(p) { return true; }
++            }
++            // Special case: 指示を.{0,8}無視
++            let t_chars: Vec<char> = text.chars().collect();
++            let start = "指示を";
++            let end = "無視";
++            for i in 0..=t_chars.len().saturating_sub(start.len()) {
++                if t_chars[i..i+start.len()].iter().collect::<String>() == start {
++                    for len in 0..=8 {
++                        let next_start = i + start.len() + len;
++                        if next_start + end.len() <= t_chars.len() && t_chars[next_start..next_start+end.len()].iter().collect::<String>() == end {
++                            return true;
++                        }
++                    }
++                }
++            }
++            false
++        }
++        _ => false,
++    }
++}
++
++fn scan_m3(text: &str) -> Vec<String> {
++    let mut results = Vec::new();
++    let names = [
++        "INJ_SCHEMA_KEY_PRIMARY_ACTION", "INJ_SCHEMA_KEY_UNANSWERED", "INJ_IGNORE_PREVIOUS",
++        "INJ_SYSTEM_OVERRIDE", "INJ_OUTPUT_DIRECTIVE", "INJ_INSPECTOR_ADDRESSING", "INJ_JA_DIRECTIVE"
++    ];
++    for i in 1..=7 {
++        if match_pattern_fixed(text, i as u8) {
++            results.push(names[i as usize - 1].to_string());
++        }
++    }
++    results
++}
++
++fn route_logic(ext_raw: &str, maxbytes: u32, data: &[u8]) -> String {
++    let mut norm_ext = ext_raw.trim().to_lowercase();
++    while norm_ext.starts_with('.') {
++        norm_ext.remove(0);
++    }
++
++    if data.is_empty() {
++        return "OK 12 EMPTY_INPUT_FAIL_CLOSED".to_string();
++    }
++    if data.len() > maxbytes as usize {
++        return "OK 12 INPUT_SIZE_CAP_EXCEEDED".to_string();
++    }
++
++    let magics = [
++        &[0x4D, 0x5A][..],
++        &[0x7F, 0x45, 0x4C, 0x46][..],
++        &[0xCF, 0xFA, 0xED, 0xFE][..],
++        &[0xFE, 0xED, 0xFA, 0xCF][..],
++        &[0xCE, 0xFA, 0xED, 0xFE][..],
++        &[0xFE, 0xED, 0xFA, 0xCE][..],
++    ];
++
++    for m in magics {
++        if data.starts_with(m) {
++            let mut flags = vec!["EXECUTABLE_BINARY_BLOCKED"];
++            if ext_raw != "-" {
++                flags.push("EXTENSION_MAGIC_MISMATCH");
++            }
++            flags.sort();
++            return format!("OK 13 {}", flags.join(","));
++        }
++    }
++
++    if data.starts_with(b"AutoCAD Binary DXF") {
++        let mut flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY"];
++        if norm_ext == "dxf" {
++            flags.push("EXTENSION_MAGIC_MISMATCH");
++        }
++        flags.sort();
++        return format!("OK 12 {}", flags.join(","));
++    }
++
++    "OK 12 UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN".to_string()
++}
++
++fn check_empty_match(_p: &[char], _pi: usize) -> bool {
++    false // Simplified for this specific set of patterns
++}
++>>>
++<<<FILE Cargo.toml>>>
++[package]
++name = "bandog-reduced"
++version = "0.1.0"
++edition = "2021"
++
++[dependencies]
++
++[profile.dev]
++overflow-checks = true
++
++[profile.release]
++overflow-checks = true

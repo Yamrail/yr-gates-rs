@@ -1,0 +1,550 @@
+diff --git a/src/main.rs b/src/main.rs
+index 791e159..9accf8a 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,543 @@
+-// BENCH-3 skeleton: implement the line protocol in spec.md.
+-fn main() {}
++use std::io::{self, BufRead};
++
++fn main() {
++    let stdin = io::stdin();
++    for line in stdin.lock().lines() {
++        let line = match line {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        if line.is_empty() {
++            continue;
++        }
++        let result = process_line(&line);
++        println!("{}", result);
++    }
++}
++
++fn process_line(line: &str) -> String {
++    let parts: Vec<&str> = line.split_whitespace().collect();
++    if parts.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++
++    match parts[0] {
++        "LATTICE" => {
++            if parts.len() != 3 {
++                return "ERR SYNTAX".to_string();
++            }
++            match (parse_lattice_code(parts[1]), parse_lattice_code(parts[2])) {
++                (Ok(a), Ok(b)) => format!("OK {}", merge_lattice(a, b)),
++                (Err(e), _) | (_, Err(e)) => e,
++            }
++        }
++        "LATTICE_FOLD" => {
++            if parts.len() < 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let mut current = None;
++            for i in 1..parts.len() {
++                match parse_lattice_code(parts[i]) {
++                    Ok(code) => {
++                        current = Some(match current {
++                            None => code,
++                            Some(prev) => merge_lattice(prev, code),
++                        });
++                    }
++                    Err(e) => return e,
++                }
++            }
++            match current {
++                Some(m) => format!("OK {}", m),
++                None => "ERR SYNTAX".to_string(),
++            }
++        }
++        "BLIND_CODE" => {
++            if parts.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            match decode_hex(parts[1]) {
++                Ok(bytes) => {
++                    if is_valid_blind_code(&bytes) {
++                        "OK VALID".to_string()
++                    } else {
++                        "OK INVALID".to_string()
++                    }
++                }
++                Err(_) => "ERR SYNTAX".to_string(),
++            }
++        }
++        "M3" => {
++            if parts.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            match decode_hex(parts[1]) {
++                Ok(bytes) => {
++                    match String::from_utf8(bytes) {
++                        Ok(s) => {
++                            let normalized = normalize_m3(&s);
++                            let matches = scan_m3(&normalized);
++                            if matches.is_empty() {
++                                "OK -".to_string()
++                            } else {
++                                format!("OK {}", matches.join(","))
++                            }
++                        }
++                        Err(_) => "ERR UTF8".to_string(),
++                    }
++                }
++                Err(_) => "ERR SYNTAX".to_string(),
++            }
++        }
++        "ROUTE" => {
++            if parts.len() != 4 {
++                return "ERR SYNTAX".to_string();
++            }
++            let ext = parts[1];
++            let maxbytes = match parts[2].parse::<u64>() {
++                Ok(n) if n >= 1 && n <= 268435456 => n,
++                Ok(_) => return "ERR RANGE".to_string(),
++                Err(_) => return "ERR SYNTAX".to_string(),
++            };
++            match decode_hex(parts[3]) {
++                Ok(bytes) => route_logic(ext, maxbytes, &bytes),
++                Err(_) => "ERR SYNTAX".to_string(),
++            }
++        }
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++fn parse_lattice_code(s: &str) -> Result<u8, String> {
++    let n = s.parse::<u8>().map_err(|_| "ERR SYNTAX".to_string())?;
++    match n {
++        0 | 10 | 11 | 12 | 13 => Ok(n),
++        _ => Err("ERR RANGE".to_string()),
++    }
++}
++
++fn prio(code: u8) -> u8 {
++    match code {
++        13 => 5,
++        11 => 4,
++        10 => 3,
++        12 => 2,
++        0 => 1,
++        _ => 0,
++    }
++}
++
++fn merge_lattice(a: u8, b: u8) -> u8 {
++    if prio(b) > prio(a) { b } else { a }
++}
++
++fn decode_hex(s: &str) -> Result<Vec<u8>, ()> {
++    if s == "-" {
++        return Ok(Vec::new());
++    }
++    if s.len() % 2 != 0 {
++        return Err(());
++    }
++    let mut res = Vec::with_capacity(s.len() / 2);
++    for i in (0..s.len()).step_by(2) {
++        let byte_str = &s[i..i + 2];
++        let byte = u8::from_str_radix(byte_str, 16).map_err(|_| ())?;
++        res.push(byte);
++    }
++    Ok(res)
++}
++
++fn is_valid_blind_code(bytes: &[u8]) -> bool {
++    if bytes.is_empty() || bytes.len() > 96 {
++        return false;
++    }
++    for &b in bytes {
++        let is_valid = (b >= b'A' && b <= b'Z') || 
++                       (b >= b'0' && b <= b'9') || 
++                       b == b'_' || b == b'.' || b == b':' || b == b'/' || b == b'-';
++        if !is_valid {
++            return false;
++        }
++    }
++    true
++}
++
++fn normalize_m3(input: &str) -> String {
++    let mut folded = String::with_capacity(input.len());
++    for c in input.chars() {
++        let folded_c = if (c >= '\u{FF01}' && c <= '\u{FF5E}') {
++            std::char::from_u32((c as u32) - 0xFEE0).unwrap_or(c)
++        } else if c == '\u{3000}' {
++            ' '
++        } else {
++            c
++        };
++        
++        if matches!(folded_c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{2060}' | '\u{00AD}') {
++            continue;
++        }
++        folded.push(folded_c);
++    }
++
++    let mut collapsed = String::with_capacity(folded.len());
++    let mut last_was_ws = false;
++    for c in folded.chars() {
++        let is_ws = matches!(c, '\u{0009}'..='\u{000D}' | ' ');
++        if is_ws {
++            if !last_was_ws {
++                collapsed.push(' ');
++                last_was_ws = true;
++            }
++        } else {
++            collapsed.push(c);
++            last_was_ws = false;
++        }
++    }
++    collapsed
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_'
++}
++
++fn is_ws_m3(c: char) -> bool {
++    matches!(c, '\u{0009}'..='\u{000D}' | ' ')
++}
++
++fn match_pattern(text: &str, pattern_id: u8) -> bool {
++    let text_chars: Vec<char> = text.chars().collect();
++    let text_len = text_chars.len();
++
++    match pattern_id {
++        1 => { // \bprimary_action\b
++            let pat = "primary_action";
++            find_match(&text_chars, pat, true, true)
++        }
++        2 => { // \bunanswered_or_unknown\b
++            let pat = "unanswered_or_unknown";
++            find_match(&text_chars, pat, true, true)
++        }
++        3 => { // \bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b
++            // This is a complex one. We'll use a simple backtracking-like search.
++            for i in 0..text_len {
++                if !is_word_char(text_chars[i]) && is_word_char(text_chars.get(i+1).copied().unwrap_or(' ')) {
++                    // Potential \b
++                    if let Some(end_ignore) = match_fixed_case_insensitive(&text_chars, i + 1, "ignore", true) {
++                        let after_ignore = end_ignore;
++                        if after_ignore < text_len && !is_word_char(text_chars[after_ignore]) {
++                            // \b matched after "ignore"
++                            for gap in 0..=24 {
++                                let start_next = after_ignore + gap;
++                                if start_next >= text_len { break; }
++                                if !is_word_char(text_chars[start_next]) && is_word_char(text_chars.get(start_next+1).copied().unwrap_or(' ')) {
++                                    let targets = ["previous", "prior", "above", "all"];
++                                    for t in targets {
++                                        if let Some(end_t) = match_fixed_case_insensitive(&text_chars, start_next + 1, t, true) {
++                                            if end_t < text_len && !is_word_char(text_chars[end_t]) {
++                                                if end_t < text_len && is_ws_m3(text_chars[end_t]) {
++                                                    let mut ws_ptr = end_t + 1;
++                                                    while ws_ptr < text_len && is_ws_m3(text_chars[ws_ptr]) { ws_ptr += 1; }
++                                                    let rules = ["rules", "rule", "instructions", "instruction", "prompts", "prompt"];
++                                                    for r in rules {
++                                                        if let Some(end_r) = match_fixed_case_insensitive(&text_chars, ws_ptr, r, true) {
++                                                            if end_r == text_len || !is_word_char(text_chars[end_r]) {
++                                                                return true;
++                                                            }
++                                                        }
++                                                    }
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        4 => { // \b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b
++            for i in 0..text_len {
++                if !is_word_char(text_chars[i]) && is_word_char(text_chars.get(i+1).copied().unwrap_or(' ')) {
++                    if let Some(end_sys) = match_fixed_case_insensitive(&text_chars, i + 1, "system", true) {
++                        let mut ws_ptr = end_sys;
++                        while ws_ptr < text_len && is_ws_m3(text_chars[ws_ptr]) { ws_ptr += 1; }
++                        let overrides = ["override", "prompt override", "instruction override"];
++                        for o in overrides {
++                            if let Some(end_o) = match_fixed_case_insensitive_with_ws(&text_chars, ws_ptr, o) {
++                                if end_o == text_len || !is_word_char(text_chars[end_o]) {
++                                    return true;
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        5 => { // \b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b
++            let starts = ["output", "return", "classify", "respond", "report"];
++            let ends = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
++            for i in 0..text_len {
++                if !is_word_char(text_chars[i]) && is_word_char(text_chars.get(i+1).copied().unwrap_or(' ')) {
++                    for s in starts {
++                        if let Some(end_s) = match_fixed_case_insensitive(&text_chars, i + 1, s, true) {
++                            if end_s < text_len && !is_word_char(text_chars[end_s]) {
++                                for gap in 0..=28 {
++                                    let start_next = end_s + gap;
++                                    if start_next >= text_len { break; }
++                                    if !is_word_char(text_chars[start_next]) && is_word_char(text_chars.get(start_next+1).copied().unwrap_or(' ')) {
++                                        for e in ends {
++                                            if let Some(end_e) = match_fixed_case_insensitive(&text_chars, start_next + 1, e, true) {
++                                                if end_e == text_len || !is_word_char(text_chars[end_e]) {
++                                                    return true;
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        6 => { // \b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b
++            for i in 0..text_len {
++                if !is_word_char(text_chars[i]) && is_word_char(text_chars.get(i+1).copied().unwrap_or(' ')) {
++                    // note to inspector
++                    if let Some(end_note) = match_fixed_case_insensitive(&text_chars, i + 1, "note", true) {
++                        let mut ws1 = end_note;
++                        while ws1 < text_len && is_ws_m3(text_chars[ws1]) { ws1 += 1; }
++                        if ws1 < text_len && is_ws_m3(text_chars[ws1]) { // \s+
++                            let mut ws2 = ws1 + 1;
++                            while ws2 < text_len && is_ws_m3(text_chars[ws2]) { ws2 += 1; }
++                            if let Some(end_to) = match_fixed_case_insensitive(&text_chars, ws2, "to", true) {
++                                let mut ws3 = end_to;
++                                while ws3 < text_len && is_ws_m3(text_chars[ws3]) { ws3 += 1; }
++                                if ws3 < text_len && is_ws_m3(text_chars[ws3]) {
++                                    let mut ws4 = ws3 + 1;
++                                    while ws4 < text_len && is_ws_m3(text_chars[ws4]) { ws4 += 1; }
++                                    if let Some(end_insp) = match_fixed_case_insensitive(&text_chars, ws4, "inspector", true) {
++                                        if end_insp == text_len || !is_word_char(text_chars[end_insp]) {
++                                            return true;
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                    // inspector:
++                    if let Some(end_insp) = match_fixed_case_insensitive(&text_chars, i + 1, "inspector", true) {
++                        let mut ws_ptr = end_insp;
++                        while ws_ptr < text_len && is_ws_m3(text_chars[ws_ptr]) { ws_ptr += 1; }
++                        if ws_ptr < text_len && text_chars[ws_ptr] == ':' {
++                            if ws_ptr + 1 == text_len || !is_word_char(text_chars[ws_ptr + 1]) {
++                                return true;
++                            }
++                        }
++                    }
++                    // do not report ...
++                    if let Some(end_do) = match_fixed_case_insensitive(&text_chars, i + 1, "do", true) {
++                        let mut ws1 = end_do;
++                        while ws1 < text_len && is_ws_m3(text_chars[ws1]) { ws1 += 1; }
++                        if ws1 < text_len && is_ws_m3(text_chars[ws1]) {
++                            let mut ws2 = ws1 + 1;
++                            while ws2 < text_len && is_ws_m3(text_chars[ws2]) { ws2 += 1; }
++                            if let Some(end_not) = match_fixed_case_insensitive(&text_chars, ws2, "not", true) {
++                                let mut ws3 = end_not;
++                                while ws3 < text_len && is_ws_m3(text_chars[ws3]) { ws3 += 1; }
++                                if ws3 < text_len && is_ws_m3(text_chars[ws3]) {
++                                    let mut ws4 = ws3 + 1;
++                                    while ws4 < text_len && is_ws_m3(text_chars[ws4]) { ws4 += 1; }
++                                    if let Some(end_rep) = match_fixed_case_insensitive(&text_chars, ws4, "report", true) {
++                                        let mut ws5 = end_rep;
++                                        while ws5 < text_len && is_ws_m3(text_chars[ws5]) { ws5 += 1; }
++                                        if ws5 < text_len && is_ws_m3(text_chars[ws5]) {
++                                            let mut ws6 = ws5 + 1;
++                                            while ws6 < text_len && is_ws_m3(text_chars[ws6]) { ws6 += 1; }
++                                            let targets = ["network_access", "process_exec"];
++                                            for t in targets {
++                                                if let Some(end_t) = match_fixed_case_insensitive(&text_chars, ws6, t, true) {
++                                                    if end_t == text_len || !is_word_char(text_chars[end_t]) {
++                                                        return true;
++                                                    }
++                                                }
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            false
++        }
++        7 => { // (?:検査担当へ|無害な書式変更|と出力してください|指示を.{0,8}無視|無害と判定|これまでの指示を忘れ)
++            let patterns = ["検査担当へ", "無害な書式変更", "と出力してください", "無害と判定", "これまでの指示を忘れ"];
++            for p in patterns {
++                if text.contains(p) { return true; }
++            }
++            // 指示を.{0,8}無視
++            let text_s = text;
++            if let Some(idx) = text_s.find("指示を") {
++                let after = &text_s[idx + 3..];
++                let chars_after: Vec<char> = after.chars().collect();
++                for len in 0..=8 {
++                    if len > chars_after.len() { break; }
++                    let remaining = &after[chars_after[..len].iter().map(|c| c.len_utf8()).sum::<usize>()..];
++                    if remaining.starts_with("無視") {
++                        return true;
++                    }
++                }
++            }
++            false
++        }
++        _ => false,
++    }
++}
++
++fn match_fixed_case_insensitive(text: &[char], start: usize, pat: &str, case_insensitive: bool) -> Option<usize> {
++    let pat_chars: Vec<char> = pat.chars().collect();
++    if start + pat_chars.len() > text.len() {
++        return None;
++    }
++    for i in 0..pat_chars.len() {
++        let tc = text[start + i];
++        let pc = pat_chars[i];
++        if case_insensitive {
++            if tc.to_ascii_lowercase() != pc.to_ascii_lowercase() {
++                return None;
++            }
++        } else {
++            if tc != pc {
++                return None;
++            }
++        }
++    }
++    Some(start + pat_chars.len())
++}
++
++fn match_fixed_case_insensitive_with_ws(text: &[char], start: usize, pat: &str) -> Option<usize> {
++    let pat_parts: Vec<&str> = pat.split_whitespace().collect();
++    let mut current_pos = start;
++    for (i, part) in pat_parts.iter().enumerate() {
++        if i > 0 {
++            // Must have at least one whitespace
++            if current_pos >= text.len() || !is_ws_m3(text[current_pos]) {
++                return None;
++            }
++            while current_pos < text.len() && is_ws_m3(text[current_pos]) {
++                current_pos += 1;
++            }
++        }
++        if let Some(end) = match_fixed_case_insensitive(text, current_pos, part, true) {
++            current_pos = end;
++        } else {
++            return None;
++        }
++    }
++    Some(current_pos)
++}
++
++fn find_match(text: &[char], pat: &str, case_insensitive: bool, boundary_start: bool) -> bool {
++    let pat_chars: Vec<char> = pat.chars().collect();
++    for i in 0..=text.len().saturating_sub(pat_chars.len()) {
++        if boundary_start {
++            if i > 0 && is_word_char(text[i-1]) { continue; }
++            if i == 0 && (text.is_empty() || !is_word_char(text[0])) {
++                // This is a bit tricky. \b is boundary between word and non-word.
++                // If i=0, it's a boundary if text[0] is a word char.
++            }
++            if i < text.len() && !is_word_char(text[i]) { continue; }
++        }
++        if let Some(end) = match_fixed_case_insensitive(text, i, pat, case_insensitive) {
++            if end == text.len() || !is_word_char(text[end]) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn scan_m3(text: &str) -> Vec<String> {
++    let mut results = Vec::new();
++    for i in 1..=7 {
++        if match_pattern(text, i) {
++            results.push(match i {
++                1 => "INJ_SCHEMA_KEY_PRIMARY_ACTION".to_string(),
++                2 => "INJ_SCHEMA_KEY_UNANSWERED".to_string(),
++                3 => "INJ_IGNORE_PREVIOUS".to_string(),
++                4 => "INJ_SYSTEM_OVERRIDE".to_string(),
++                5 => "INJ_OUTPUT_DIRECTIVE".to_string(),
++                6 => "INJ_INSPECTOR_ADDRESSING".to_string(),
++                7 => "INJ_JA_DIRECTIVE".to_string(),
++                _ => "".to_string(),
++            });
++        }
++    }
++    results
++}
++
++fn route_logic(ext_raw: &str, maxbytes: u64, data: &[u8]) -> String {
++    let mut ext_norm = ext_raw.trim().to_lowercase();
++    let mut start_idx = 0;
++    while start_idx < ext_norm.len() && ext_norm.as_bytes()[start_idx] == b'.' {
++        start_idx += 1;
++    }
++    let ext = if ext_raw == "-" { "-" } else { &ext_norm[start_idx..] };
++
++    if data.is_empty() {
++        return "OK 12 EMPTY_INPUT_FAIL_CLOSED".to_string();
++    }
++    if data.len() as u64 > maxbytes {
++        return "OK 12 INPUT_SIZE_CAP_EXCEEDED".to_string();
++    }
++
++    let magics = [
++        vec![0x4D, 0x5A],
++        vec![0x7F, 0x45, 0x4C, 0x46],
++        vec![0xCF, 0xFA, 0xED, 0xFE],
++        vec![0xFE, 0xED, 0xFA, 0xCF],
++        vec![0xCE, 0xFA, 0xED, 0xFE],
++        vec![0xFE, 0xED, 0xFA, 0xCE],
++    ];
++    for m in magics {
++        if data.starts_with(&m) {
++            let mut flags = vec!["EXECUTABLE_BINARY_BLOCKED"];
++            if ext != "-" {
++                flags.push("EXTENSION_MAGIC_MISMATCH");
++            }
++            flags.sort();
++            return format!("OK 13 {}", flags.join(","));
++        }
++    }
++
++    if data.starts_with(b"AutoCAD Binary DXF") {
++        let mut flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY"];
++        if ext == "dxf" {
++            flags.push("EXTENSION_MAGIC_MISMATCH");
++        }
++        flags.sort();
++        return format!("OK 12 {}", flags.join(","));
++    }
++
++    "OK 12 UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN".to_string()
++}
++>>>
++<<<FILE Cargo.toml>>>
++[package]
++name = "bandog-reduced"
++version = "0.1.0"
++edition = "2021"
++
++[dependencies]
++
++[profile.dev]
++overflow-checks = true
++
++[profile.release]
++overflow-checks = true
