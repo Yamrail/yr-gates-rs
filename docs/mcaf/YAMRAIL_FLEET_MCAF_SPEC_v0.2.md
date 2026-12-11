@@ -14,7 +14,8 @@ Q4: per-tier budgets T2=2, T3=2, T4=4; global cap 8; promotions <= 2        # re
 Q5: triage may start at T4; dynamic escalation stepwise only
 Q6: CASE_DECISION single approver; IRREVERSIBLE_OPERATION = 2-person distinct key_id, or explicit SOLO_TWO_STEP
 GENKA: deterministic fixed-point cost gate at T0 (new, s3.7)
-R1: HELD until active ablation runs finish and commit cleanly
+R1: HELD until the active gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full finish and commit cleanly
+Axioms refinements: T11 delete exemption (snapshot AND scratch prefix), T4 narrowed with INGRESS_FETCH split, T6 only host top-up clears, AUD-HITL-01 audit item (see s8)
 ```
 
 ## 1. Mission and Principles
@@ -125,7 +126,7 @@ Checks (all must pass; first failure stops; arithmetic overflow -> `HOLD_GENKA_A
 1. **Pre-dispatch (every attempt, including triage-T4 starts):** model_id in pinned table, else `HOLD_GENKA_RATE_UNPINNED`. `max_tokens <= max_tokens_cap` and prompt fits `ctx_tokens`, else HOLD (fail closed). If `task_budget_remaining < worst_case_cost` or `fleet_credit_remaining - worst_case_cost < safety_floor`, then `HOLD_GENKA_BUDGET_EXCEEDED`.
 2. **Promotion:** before moving to the next tier, run the same check for the first attempt at the promoted tier; failure gives `HOLD_GENKA_PROMOTION_DENIED`, which writes a handoff record and stops (no cheaper-tier fallback). Starting a tier without funds for one attempt is never allowed; funds for the whole tier budget are not required, each attempt is checked again.
 3. **Reserve and settle:** reserve `worst_case_cost` before dispatch; on response settle to `actual_micro_usd` computed from provider-reported integer usage and the pinned rates, and release the difference. If usage is missing or non-integer, settle at the reserved worst case (fail closed) and log `usage_missing`. A provider-reported usage above the reserve is a reconciliation fault: settle at actual, flag, and HOLD the task.
-4. GENKA holds are sticky HOLD, excluded from streaks and attempts, and resume only via the s3.8 authority. Top-ups come from the host balance, never from a packet.
+4. GENKA holds are sticky HOLD, excluded from streaks and attempts. A human sign-off (s3.9) NEVER overrides a GENKA hold; only an explicit host-side budget top-up clears it, after which T0 re-reads the host balance and re-runs the checks (axioms T6). Top-ups come from the host balance, never from a packet.
 Telemetry (dispatch, verdict and ledger packets, integers):
 ```yaml
 cost: {prompt_tokens: u64, completion_tokens: u64, reserved_micro_usd: u64, actual_micro_usd: u64, cumulative_task_micro_usd: u64, rate_table_version: int, rate_table_sha256: hex64}
@@ -214,7 +215,7 @@ Ledger rules:
 ## 6. Roadmap (execution order)
 ```yaml
 R1: HELD. ledger redact-before-hash + fsync + yrchain-verify + legacy modes.
-    Start condition: active ablation runs finished AND their results committed cleanly. Do not touch artifacts/ablation_runs/ before then.
+    Start condition: the gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full have finished AND their results are committed cleanly. Do not touch artifacts/ablation_runs/ before then.
 R2: router-side single attempt counter, ADVISORY naming in docs; optional src change (ATTEMPT_CAP_EXCEEDED, propagate inner code) needs unfreeze
 R3: SCOPE-001 in yr-gates (unfreeze; 122->123 in tests/README/matrix)
 R4: mcaf-router crate: ingress, fingerprint, breakers, GENKA, transition table (exhaustive test), HITL modes;
@@ -233,7 +234,10 @@ Calibration status: N, per-tier budgets and triage thresholds are hypotheses. No
 Normative addendum: `MCAF_VALUE_AND_BOUNDARY_AXIOMS_v0.1.md` (recon: `VALUE_SYSTEM_RECON.yaml`). It binds T0-T4 routing and GENKA to five axioms: A1 attribute-blind hazard proximity, A2 state-change primacy (transition first, authority second, evidence last), A3 human normative authority and UNKNOWN preservation, A4 hypothesis-set handling of linguistic ambiguity, A5 ACCOMPANY/REFUSE mode switching with a closed trigger table.
 ```yaml
 precedence: axioms A1-A5 and the Safety Constitution outrank routing, triage and GENKA convenience; a REFUSE trigger overrides any tier choice
-genka_link: HOLD_GENKA_BUDGET_EXCEEDED is trigger T6; a sign-off never overrides it, only a host top-up clears it (clarifies s3.7 item 4)
+genka_link: HOLD_GENKA_BUDGET_EXCEEDED is trigger T6; a sign-off never overrides it, only a host top-up clears it (s3.7 item 4 now says so)
+T4_link: T4 = outbound data/network egress or external state-mutating call (Blocked, two-person or SOLO_TWO_STEP). Read-only public fetches are the separate INGRESS_FETCH class: host allowlist plus T0/BanDog quarantine (M3, M2, SLM, M1); failures give MODE_FETCH_DENIED
+T11_link: DELETE stays Blocked unless BOTH a T0-verified pre-delete snapshot/trash/tombstone hash AND a scopelock-scoped scratch/build prefix hold; unavailable until SCOPE-001 (R3) or an equivalent router-side prefix check exists
+hitl_link: red-team finding RT-03 (forged HITL tokens) is audited as AUD-HITL-01 in GAP_REMEDIATION_PLAN.yaml when src/ is unfrozen (R2/R3); no irreversible path is trusted before that
 streak_link: MODE_* and HOLD_GENKA_* codes are excluded from capability streaks and never cause promotion
 wire_link: dispatch/verdict/handoff/ledger packets gain a first-class `transition` block; `evidence` is subordinate (axioms A2)
 status: PROPOSED; nothing here is implemented; thresholds H_MAX, CLARIFY_MAX, SCOPE_MAX_LOCAL are hypotheses

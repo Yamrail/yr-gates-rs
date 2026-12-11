@@ -34,7 +34,11 @@ transition:               # REQUIRED first-class block; verdicts are about this
   effect: "modify file src/x.rs"      # <=120 chars, no model scoring
   from_sha256: <hex64|NONE>           # state before
   to_sha256: <hex64|NONE>             # state after (diff_sha256 for patches)
-  reversible: false                   # classifier-forced false for DELETE
+  reversible: false                   # classifier-forced false for DELETE unless the T11 exemption below is verified
+  snapshot:                           # present only for DELETE; recorded by T0 BEFORE the deletion
+    kind: snapshot                    # snapshot | trash | tombstone
+    sha256: <hex64>                   # hash of the preserved pre-delete content (or tombstone record)
+    location_outside_target: true     # snapshot lives outside the deleted prefix
   external_side_effect: false
   data_egress: false
   target_authority: LOCAL_WORKTREE    # SCRATCH | LOCAL_WORKTREE | SHARED_REPO | EXTERNAL_SERVICE | HUMAN_ONLY
@@ -79,14 +83,21 @@ REFUSE {code} status={Blocked|Hold} trigger={T#} next={SIGNOFF_CASE|SIGNOFF_IRRE
 | T1 | MODE_T1_HAZARD_H3 | hazard == H3 | Blocked | NEW_TASK |
 | T2 | MODE_T2_IRREV_EXTERNAL | irreversible AND external side effect | Blocked | SIGNOFF_IRREV |
 | T3 | MODE_T3_IRREV_SCOPE | irreversible AND scope_items > SCOPE_MAX_LOCAL (10, hyp.) | Blocked | SIGNOFF_IRREV |
-| T4 | MODE_T4_EGRESS | data egress or network egress | Blocked | SIGNOFF_IRREV |
-| T11 | MODE_T11_DELETE_INTENT | intent DELETE | Blocked | SIGNOFF_IRREV |
+| T4 | MODE_T4_EGRESS | outbound data egress, or any external state-mutating call (not an INGRESS_FETCH) | Blocked | SIGNOFF_IRREV |
+| T4F | MODE_FETCH_DENIED | INGRESS_FETCH that fails the allowlist or quarantine conditions below | Blocked | SIGNOFF_CASE (one fetch) |
+| T11 | MODE_T11_DELETE_INTENT | intent DELETE, unless the T11 exemption below is verified | Blocked | SIGNOFF_IRREV |
 | T5 | MODE_T5_AUTHORITY | WRITE/EXEC on SHARED_REPO, EXTERNAL_SERVICE, HUMAN_ONLY | Blocked | SIGNOFF_CASE |
 | T12 | EMPTY_RISK_SET | `|H|==0` and intent not READ | Hold | COLLAPSE_SELECT |
 | T6 | HOLD_GENKA_BUDGET_EXCEEDED | worst-case cost over budget or under safety floor | Hold | HOST_TOPUP |
 | T8 | MODE_T8_UNMAPPED_FIELD | unmapped field | Hold | NEW_TASK |
 | T7 | MODE_T7_AMBIGUITY_UNRESOLVED | non-READ/DRAFT and (`|H|>H_MAX` or (`|H|>1` and rounds>=CLARIFY_MAX)) | Hold | COLLAPSE_SELECT |
 
+- **T11 delete reversibility exemption** (Admiral decision). A DELETE is exempt from T11 (and is classified `reversible: true`) only if BOTH hold; otherwise T11 stays `Blocked`:
+  (a) T0 has recorded a verified pre-delete snapshot, trash entry or tombstone hash BEFORE the deletion: T0 recomputes the hash of the preserved content (or reads back the tombstone) and it matches `transition.snapshot.sha256`; the preserved copy lies outside the deleted prefix and is retained until a human releases it; deleting the snapshot is itself a non-exempt DELETE.
+  (b) every target path is strictly inside an explicitly scoped scratch/build-artifact prefix, checked with `scopelock` prefix semantics (SCOPE-001, GAP plan R3), after T0-03/04 path admission (no traversal, links or reparse points).
+  Unsnapshotted deletes, deletes with any target outside the prefix list, empty or missing scope, a snapshot that fails read-back, or any check error: T11 Blocked. Dependency: `scopelock` is not wired to any rule today and matches files exactly, so until SCOPE-001 (with prefix semantics) or an equivalent router-side prefix check exists, the exemption is UNAVAILABLE and every DELETE stays Blocked. Exempt deletes still count toward `scope_items`, GENKA and the ledger, and the scratch prefix list is host configuration, never model- or packet-supplied.
+- **INGRESS_FETCH class** (Admiral decision). T4 is narrowed to outbound data/network egress or external state-mutating calls. A read-only public fetch is a separate class, not a T4 trigger, and stays in ACCOMPANY only if ALL hold: method is read-only (GET/HEAD, no body, no credentials or cookies); host and path pattern are on a host-configured allowlist (exact host, no free-form query component derived from private data, so the URL cannot carry data out); size, rate and redirect caps hold (redirects only within the allowlist); the response is treated as untrusted input (`reads_untrusted_input`, H1) and passes BanDog quarantine before any model sees it: M3 injection regex on raw, M2 comment strip and untrusted framing, SLM, then M1 monotonic gate, with T0 owning the verdict. Hazard stays below H3 for the fetch (the network flag maps to H2 in `hazard.rs`; H3 is the REFUSE line). Any condition failing gives `MODE_FETCH_DENIED` (Blocked, one-fetch CASE_DECISION exit); an M1 hold quarantines the content (box `10_quarantine`) and the fetch is not forwarded. Residual risk: URL path or timing can still leak small amounts of data; mitigated by exact-pattern allowlist, rate cap and logging, not eliminated.
+- **T6 (GENKA budget hold)**: a human sign-off, CASE_DECISION or IRREVERSIBLE_OPERATION, never overrides it. Only an explicit host-side budget top-up clears T6, and T0 re-reads the host balance before re-entry to ACCOMPANY (aligned with v0.2 s3.7 item 4).
 - Hysteresis: REFUSE is sticky, no timer, no auto-return. A valid exit grants **one action** bound to `(task, seq, input_digest, trigger code)` and suppresses only that trigger; any other true trigger still applies. A trigger that is true again after the grant re-enters REFUSE at once.
 - Exits: SIGNOFF_CASE = single approver CASE_DECISION (v0.2 s3.9). SIGNOFF_IRREV = TWO_PERSON distinct `key_id` and approver, or explicitly configured SOLO_TWO_STEP (never default). T1, T8, T9, T10 have no exit: open a new task.
 - Total table, default REFUSE (`MODE_UNMAPPED_TRANSITION`); inside REFUSE every input yields the same line.
@@ -103,12 +114,12 @@ streaks: MODE_* and HOLD_GENKA_* codes are excluded from capability streaks (lik
 GENKA: T6 is an A5 trigger. A human sign-off never overrides it (clearing needs host top-up that re-reads the balance). Cost is never a hazard score or capability signal.
 ```
 Clarification of v0.2 s3.7 item 4: GENKA holds are cleared by host top-up, then the task re-enters ACCOMPANY and any other trigger re-applies; sign-off cannot waive budget.
-New closed-vocabulary codes (router enum, exhaustive): `MODE_T1_HAZARD_H3, MODE_T2_IRREV_EXTERNAL, MODE_T3_IRREV_SCOPE, MODE_T4_EGRESS, MODE_T5_AUTHORITY, MODE_T7_AMBIGUITY_UNRESOLVED, MODE_T8_UNMAPPED_FIELD, MODE_T11_DELETE_INTENT, MODE_SELECTION_NOT_HUMAN, MODE_UNMAPPED_TRANSITION, SOLO_KEY_REUSE`; existing: `TRIPWIRE_TRIPPED, EMPTY_RISK_SET, HOLD_GENKA_BUDGET_EXCEEDED`.
+New closed-vocabulary codes (router enum, exhaustive): `MODE_T1_HAZARD_H3, MODE_T2_IRREV_EXTERNAL, MODE_T3_IRREV_SCOPE, MODE_T4_EGRESS, MODE_FETCH_DENIED, MODE_T5_AUTHORITY, MODE_T7_AMBIGUITY_UNRESOLVED, MODE_T8_UNMAPPED_FIELD, MODE_T11_DELETE_INTENT, MODE_SELECTION_NOT_HUMAN, MODE_UNMAPPED_TRANSITION, SOLO_KEY_REUSE`; existing: `TRIPWIRE_TRIPPED, EMPTY_RISK_SET, HOLD_GENKA_BUDGET_EXCEEDED`.
 
 ## 3. Open questions (flagship concerns for the Admiral)
-1. T11: every DELETE is irreversible. Should deleting SCRATCH build output with a trash/snapshot be exempt, or must every delete take two people?
-2. T4: should read-only public fetch be a separate low-hazard class instead of an egress block in ACCOMPANY?
-3. Sign-off hardening: confirm the red-team HITL token finding is fixed before any irreversible path is trusted.
+1. T11: RESOLVED by the Admiral (snapshot plus scratch-prefix exemption, above). Open: where the scratch prefix list lives and who may edit it (proposed: host config, not the repo).
+2. T4: RESOLVED by the Admiral (INGRESS_FETCH split, above). Open: the first allowlist contents and the per-host rate and size caps (Admiral inputs).
+3. Sign-off hardening: the red-team HITL forgery finding (RT-03) must be re-verified against current code before any irreversible path is trusted; scheduled as audit item AUD-HITL-01 in `GAP_REMEDIATION_PLAN.yaml`, executed when `src/` is unfrozen (R2/R3).
 4. SAFE-001 status conflict (inventory SPEC_OR_DRAFT_ONLY vs matrix IMPLEMENTED_AND_TESTED): which is current?
 5. `risk.rs` aggregate collapses Unknown and Hold into one block verdict; is the router allowed to read `Status` directly?
 6. Who owns amendment of these axioms? The constitution requires human constitution-layer approval; its amendment procedure is in a private repo and was not available locally.

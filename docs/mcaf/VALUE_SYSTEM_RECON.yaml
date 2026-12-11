@@ -63,7 +63,7 @@ hazard_proximity_metrics_and_anti_bias_rules:
 state_change_vs_evidence_hierarchy:
   local_support: [constitution s4 (evidence != authority != PASS), SAFE-003, SAFE-009, safety_dag header (evidence verified BEFORE a transition; transitions are table-driven)]
   hierarchy:
-    1_state_transition: the thing a human wants: a change in the real world or in an authoritative record (what, from, to, reversibility, scope)
+    1_state_transition: "the thing a human wants: a change in the real world or in an authoritative record (what, from, to, reversibility, scope)"
     2_authority: who may authorize that transition (scoped token bound to task, seq, diff)
     3_evidence: proof that supports a judgment about the transition (hashes, tests, ledger); never the objective
   rules: [evidence cannot create authority, evidence cannot create PASS for a transition no one authorized, missing evidence for a state-changing transition fails closed to HOLD, strong evidence never lifts a hazard trigger]

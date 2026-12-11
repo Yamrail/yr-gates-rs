@@ -44,7 +44,7 @@ audit_findings:
     verified: "main.rs:3 and registry.rs:30 say ADVISORY"
     scout: "lib.rs:5 and README.md:5 describe block/tripped; README.md:26, harness EXIT_NAME, 4 verify_task.py, BUILD_REPORT use ADVISORY; verdict.rs:4 const EXIT_BLOCK; no test asserts the word (only numeric 10)"
     unknown_exit_handling: "registry.rs:27-34 maps unknown exit to FAIL_CLOSED_SCOPE_OR_SANDBOX (no error); registry priority unwrap_or(4); math_bounds exit_priority unknown -> UNKNOWN_EXIT_CODE 11. Fail-closed but ad hoc; no total (state,code) table exists."
-    conclusion: CONFIRMED. Name ADVISORY wins on usage count and wire format. But ADVISORY undersells a tripwire; v0.2 keeps the wire name and defines semantics: exit 10 = HOLD-class (see spec s3).
+    conclusion: "CONFIRMED. Name ADVISORY wins on usage count and wire format. But ADVISORY undersells a tripwire; v0.2 keeps the wire name and defines semantics: exit 10 = HOLD-class (see spec s3)."
   G5_fingerprint_and_infra:
     status: new design, no existing code. Scout draft normalization F1-F15 adopted into spec v0.2 s3.4 (see there).
   G6_ledger:
@@ -67,7 +67,11 @@ priorities:   # ready-to-execute order
       - "add fsync and tolerate-then-flag a torn tail"
       - "new standalone verifier (see unified_chain below) living in a new directory, not tools/"
       - "legacy modes py-ablation-v0 and rs-evidence-v0 so existing ledgers stay verifiable"
-    gate: wait until active ablation runs finish; do not alter files under artifacts/ablation_runs/
+    gate: >
+      HELD (Admiral). Start only after the background gpt-oss --resume runs in artifacts/ablation_runs/20261210T233325Z_full and
+      20261210T234348Z_full have finished AND their results are committed cleanly. Until then do not touch artifacts/ablation_runs/
+      or harness/run_ablation.py. A resumed run re-verifies the existing ledger chain with the current formula; changing the formula
+      mid-run would break it, so R1 ships legacy-verify modes first.
     needs_unfreeze: false
   R2:
     name: single authoritative attempt counter + exit-10 naming (G1, G4)
@@ -118,3 +122,36 @@ verification_gaps:
   - Obj::raw missing-key behaviour: unverified
   - whether any existing real ledger already fails redaction verification: not checked (ablation_runs off limits)
   - hardware for BanDog latency: unrecorded
+
+audits_on_unfreeze:        # added on Admiral approval; executed when src/ is unfrozen (R2/R3)
+  AUD-HITL-01:
+    title: re-verify the red-team HITL forgery finding (RT-03, severity CRITICAL)
+    source: artifacts/REDTEAM_AUDIT_YRGATES_20261210.yaml (RT-03_PLACEHOLDER_AND_PARTIAL_GATES; verified text, flagship read)
+    finding_verified_as_text: "all 15 HUMAN_JUDGMENT_ONLY sign-off gates returned exit 0 for a self-computed unkeyed SHA-256 token with self-declared now_epoch=0 and expires_epoch=9999999999 (reproduced on the then-binary, per the audit)"
+    root_cause_per_audit: "unkeyed SHA-256 token; now_epoch read from the untrusted JSON payload instead of a host clock"
+    current_code_per_scout_unverified_by_flagship:
+      - "gate.rs:255-282 now uses HMAC-SHA256 over 'YR-HITL-v2|rule|subject|approver|expires|scope' with a host-supplied key (>=16 bytes), constant-time compare, strict key set {token, approver, subject_sha256, expires_epoch, scope}; no now_epoch key"
+      - "main.rs: clock from --now-epoch flag; missing clock -> HOST_CLOCK_MISSING; missing key -> HOST_HMAC_KEY_MISSING; short key -> HOST_HMAC_KEY_TOO_SHORT"
+      - "whether the audit's fix is complete and covered by regression tests is NOT verified"
+    verification_steps:
+      - "A1: replay the exact RT-03 trigger payload (and the same forged token under the new keyed scheme) against the current binary for BOX-005 and every one of the 15 HITL rule ids; expected: non-zero exit for all (do not run against ablation artifacts)"
+      - "A2: confirm a payload now_epoch or unknown key is rejected (UNKNOWN_KEY), and that expiry uses only the host clock"
+      - "A3: confirm the key never enters the case JSON, argv visible to the worker, or the worker workspace; key file/env/fd is outside the sandbox the model can reach (audit's 'out-of-band host secret')"
+      - "A4: the residual that matters for MCAF: if the agent process itself invokes the gate CLI it can also pass its own --now-epoch and key. The router (T0) must be the only caller, with the key and clock inaccessible to T1-T4 and their tools. Specify and test this process boundary."
+      - "A5: token binding: bound to task, seq, subject/diff sha, scope, expiry; single-use; CASE_DECISION token rejected for IRREVERSIBLE scope; TWO_PERSON requires distinct key_ids and SOLO_TWO_STEP requires distinct keys (spec s3.9)"
+      - "A6: add regression tests for each forged-token variant before any irreversible path is enabled (needs unfreeze of tests/)"
+    blocks: "any irreversible path, TWO_PERSON, SOLO_TWO_STEP, and the T11 delete exemption's approval path are untrusted until AUD-HITL-01 passes"
+    runs_in: "R2/R3 unfreeze window; read-only reproduction first, then fixes only if a step fails"
+
+axioms_refinements_2026_12_11:   # Admiral decisions applied to axioms v0.1 and spec v0.2
+  T11_delete_exemption:
+    rule: "exempt only if BOTH (a) T0 recorded and read back a pre-delete snapshot/trash/tombstone hash before deleting, AND (b) every target is strictly inside an explicitly scoped scratch/build-artifact prefix (scopelock prefix semantics, host-configured list)"
+    else: Blocked under T11
+    depends_on: "R3 SCOPE-001 with prefix semantics (scopelock matches files exactly today, scopelock.rs:86) or an equivalent router-side prefix check; until then every DELETE stays Blocked"
+    also_requires: [T0-03/04 path admission, snapshot outside the deleted prefix, snapshot deletion is non-exempt]
+  T4_split:
+    T4: "outbound data/network egress or external state-mutating call; Blocked; two-person or SOLO_TWO_STEP"
+    INGRESS_FETCH: "read-only public fetch; host allowlist; T0/BanDog quarantine M3, M2, SLM, M1 before any model sees content; failure -> MODE_FETCH_DENIED (Blocked, one-fetch CASE_DECISION)"
+    residual: "URL path/timing can leak small amounts of data; mitigated by exact-pattern allowlist, rate cap, logging"
+  T6_genka: "human sign-off never overrides; only host-side budget top-up clears; spec s3.7 item 4 updated"
+  R1: "HELD until the gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full finish and commit cleanly"
