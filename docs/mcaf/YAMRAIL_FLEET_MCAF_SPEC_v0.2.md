@@ -228,3 +228,13 @@ Calibration status: N, per-tier budgets and triage thresholds are hypotheses. No
 2. `SOLO_TWO_STEP` minimum delay and where key B is stored.
 3. When to unfreeze `src/` for R2/R3, or keep both router-side.
 4. Whether provider 413 may promote (proposal) or always HOLD.
+
+## 8. Value and Boundary Axioms (cross-reference, added after finalization)
+Normative addendum: `MCAF_VALUE_AND_BOUNDARY_AXIOMS_v0.1.md` (recon: `VALUE_SYSTEM_RECON.yaml`). It binds T0-T4 routing and GENKA to five axioms: A1 attribute-blind hazard proximity, A2 state-change primacy (transition first, authority second, evidence last), A3 human normative authority and UNKNOWN preservation, A4 hypothesis-set handling of linguistic ambiguity, A5 ACCOMPANY/REFUSE mode switching with a closed trigger table.
+```yaml
+precedence: axioms A1-A5 and the Safety Constitution outrank routing, triage and GENKA convenience; a REFUSE trigger overrides any tier choice
+genka_link: HOLD_GENKA_BUDGET_EXCEEDED is trigger T6; a sign-off never overrides it, only a host top-up clears it (clarifies s3.7 item 4)
+streak_link: MODE_* and HOLD_GENKA_* codes are excluded from capability streaks and never cause promotion
+wire_link: dispatch/verdict/handoff/ledger packets gain a first-class `transition` block; `evidence` is subordinate (axioms A2)
+status: PROPOSED; nothing here is implemented; thresholds H_MAX, CLARIFY_MAX, SCOPE_MAX_LOCAL are hypotheses
+```

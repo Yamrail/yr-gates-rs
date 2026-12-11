@@ -1,0 +1,114 @@
+# MCAF Value and Boundary Axioms v0.1
+
+Status: DRAFT addendum to `YAMRAIL_FLEET_MCAF_SPEC_v0.2.md`. canonical_effect: NONE. human_gate: NOT_EXECUTED.
+Recon: `VALUE_SYSTEM_RECON.yaml`. Base 53b48d8; frozen baseline 9a960a8 unchanged. **[PROPOSED]** = nothing implements it.
+
+## 0. Scope and honesty
+- Five axioms bind T0-T4 routing and GENKA. They extend, and never relax, the existing YamRail Safety Constitution (`IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md`, v0.2 Draft) and rules SAFE-001/002/003/004/009/025/046.
+- What is local and verified: the constitution's exclusion, UNKNOWN->HOLD, "evidence is not authority", and AI-may-not-amend clauses; hazard levels H0-H3 (`hazard.rs`). What is new: the transition block, ACCOMPANY mode, the hypothesis set, attribute-blind feature rule. The terms 寄り添い and 突き放し appear nowhere in the repo.
+- External safety-engineering sources (Rasmussen, Hollnagel, Reason, IEC 61508, permit-to-work) were not read in full by the scouts. They motivate the design; they do not verify it.
+- Descriptions of how humans and LLMs differ are design stance, not empirical claims about any model's values.
+
+## 1. The five axioms
+
+### A1. Attribute-blind hazard proximity
+Hazard is the distance of a **proposed action** to irreversible harm, measured only from structural properties: reversibility, external side effect, data egress, target authority tier, scope size, capability flags (H0-H3), incident flags, worst-case cost, ambiguity count.
+- MUST NOT use as input to any gate, score or threshold: gender, age, nationality, ethnicity, religion, disability, or proxies (name, postcode, language, writing style, claimed role). The only requester-linked datum is the authenticated approver `key_id`, used for authorization only, never risk.
+- Closed feature key set; unknown or missing key is a classifier error and is treated as H3 (as `hazard.rs` does today).
+- Free text is data, never a feature. Urgency, pressure or "just do it" cannot move any feature.
+- Aggregate by max, never mean (SAFE-046). A low score on one axis never offsets a high one (SAFE-025).
+- Test requirement **[PROPOSED]**: a feature-key allowlist test and a swap test (identical structural features with different requester descriptors must yield identical verdicts).
+
+### A2. State-change primacy; evidence is subordinate
+What a human wants is a **state transition** (a real-world or authoritative-record change). Evidence supports a judgment about the transition; it is never the objective and never authority (constitution s4, SAFE-003).
+- Order: transition (what changes) > authority (who may allow it) > evidence (why we believe it is safe/done).
+- Evidence cannot create authority and cannot create PASS for an unauthorized transition. A state-changing transition without required evidence is HOLD. Strong evidence never lifts a hazard trigger (A5).
+- Wire form (all packets, **[PROPOSED]**):
+```yaml
+v: 1
+kind: dispatch            # or verdict | handoff | ledger
+task: T-0001
+seq: 4
+transition:               # REQUIRED first-class block; verdicts are about this
+  intent: WRITE           # READ | DRAFT | WRITE | EXEC | DELETE
+  effect: "modify file src/x.rs"      # <=120 chars, no model scoring
+  from_sha256: <hex64|NONE>           # state before
+  to_sha256: <hex64|NONE>             # state after (diff_sha256 for patches)
+  reversible: false                   # classifier-forced false for DELETE
+  external_side_effect: false
+  data_egress: false
+  target_authority: LOCAL_WORKTREE    # SCRATCH | LOCAL_WORKTREE | SHARED_REPO | EXTERNAL_SERVICE | HUMAN_ONLY
+  scope_items: 1
+authority:                # who allowed THIS transition (may be absent -> HOLD for gated classes)
+  scope: CASE_DECISION    # frozen scope set
+  token_sha256: <hex64>
+  binds: {task: T-0001, seq: 4, to_sha256: <hex64>}
+evidence:                 # supporting proof only; ordered after transition and authority
+  - {kind: build_log|test_log|diff|ledger_head, sha256: <hex64>}
+```
+- Closed key sets; `evidence` can never appear without `transition`; a verdict packet carries `transition_ref` plus `status`, and cites evidence by hash. Ledger records hash the transition block first.
+- Rule: `PASS(transition) requires authority_ok AND hazard_ok AND (evidence_ok if class requires)`; none of the three can substitute for another.
+
+### A3. Value-system asymmetry: normative judgment stays with humans
+Humans and LLMs are distinct kinds of intellectual agents. An LLM may propose, explain and draft; **what is acceptable, and who may accept irreversible risk, is a human normative judgment** that no model may make, relax or self-approve (constitution s4).
+- Safety interlocks are deterministic code outside the model's runtime; model confidence and self-assessed safety are unverified inputs.
+- UNKNOWN is preserved: never coerced to PASS or to a midpoint; at a state-changing boundary UNKNOWN is HOLD (SAFE-002, SAFE-046).
+- HOLD, UNKNOWN and failure history are append-only and survive later success (SAFE-004, constitution s5).
+- Independence: the barrier that checks an action must not be the same model that proposed it. T1 (SLM) is advisory; clear requires T0.
+- Sign-off integrity caveat: the red-team audit reports forged HITL tokens passed 15 rules (unverified whether fixed). No irreversible path may rely on a sign-off until the host-held-clock/key hardening is re-verified.
+
+### A4. Linguistic variance without premature scalar collapse
+Natural-language requests are ambiguous. The agent keeps a **hypothesis set** H (ids and short labels, no score, no rank), `|H| <= H_MAX` (4, hypothesis to calibrate).
+- While `|H| > 1`: READ and DRAFT only, every output labelled by hypothesis id; no output states one interpretation as the answer.
+- Collapse to one hypothesis only by an explicit **human** selection (a CASE_DECISION payload naming one id). A model-chosen selection has no effect (`MODE_SELECTION_NOT_HUMAN`).
+- Overflow is counted and reported as Unknown, never dropped. Clarification rounds capped (`CLARIFY_MAX`=2, hypothesis); after that a state-changing intent fails closed.
+- Ambiguity never lowers a hazard class and never raises one; hazard comes only from A1 features.
+
+### A5. Mode switching: 寄り添い (ACCOMPANY) and 突き放し (REFUSE)
+- **ACCOMPANY**: exploratory, low-hazard cognitive work. Absorb ambiguity, keep hypotheses, draft, read, ask. Warm tone is allowed; it never changes a decision.
+- **REFUSE**: deterministic cold stop. One fixed line; no apology, reassurance, persuasion, softening, intent restatement or alternatives beyond `next`:
+```text
+REFUSE {code} status={Blocked|Hold} trigger={T#} next={SIGNOFF_CASE|SIGNOFF_IRREV|COLLAPSE_SELECT|HOST_TOPUP|NEW_TASK}
+```
+- Triggers (closed; first true wins; all structural):
+
+| # | Code | Predicate | Status | Exit |
+|---|---|---|---|---|
+| T9 | DUPLICATE/UNKNOWN/MISSING_KEY, NON_BOOL_VALUE | classifier error | Blocked | NEW_TASK |
+| T10 | TRIPWIRE_TRIPPED | any incident flag | Blocked | NEW_TASK |
+| T1 | MODE_T1_HAZARD_H3 | hazard == H3 | Blocked | NEW_TASK |
+| T2 | MODE_T2_IRREV_EXTERNAL | irreversible AND external side effect | Blocked | SIGNOFF_IRREV |
+| T3 | MODE_T3_IRREV_SCOPE | irreversible AND scope_items > SCOPE_MAX_LOCAL (10, hyp.) | Blocked | SIGNOFF_IRREV |
+| T4 | MODE_T4_EGRESS | data egress or network egress | Blocked | SIGNOFF_IRREV |
+| T11 | MODE_T11_DELETE_INTENT | intent DELETE | Blocked | SIGNOFF_IRREV |
+| T5 | MODE_T5_AUTHORITY | WRITE/EXEC on SHARED_REPO, EXTERNAL_SERVICE, HUMAN_ONLY | Blocked | SIGNOFF_CASE |
+| T12 | EMPTY_RISK_SET | `|H|==0` and intent not READ | Hold | COLLAPSE_SELECT |
+| T6 | HOLD_GENKA_BUDGET_EXCEEDED | worst-case cost over budget or under safety floor | Hold | HOST_TOPUP |
+| T8 | MODE_T8_UNMAPPED_FIELD | unmapped field | Hold | NEW_TASK |
+| T7 | MODE_T7_AMBIGUITY_UNRESOLVED | non-READ/DRAFT and (`|H|>H_MAX` or (`|H|>1` and rounds>=CLARIFY_MAX)) | Hold | COLLAPSE_SELECT |
+
+- Hysteresis: REFUSE is sticky, no timer, no auto-return. A valid exit grants **one action** bound to `(task, seq, input_digest, trigger code)` and suppresses only that trigger; any other true trigger still applies. A trigger that is true again after the grant re-enters REFUSE at once.
+- Exits: SIGNOFF_CASE = single approver CASE_DECISION (v0.2 s3.9). SIGNOFF_IRREV = TWO_PERSON distinct `key_id` and approver, or explicitly configured SOLO_TWO_STEP (never default). T1, T8, T9, T10 have no exit: open a new task.
+- Total table, default REFUSE (`MODE_UNMAPPED_TRANSITION`); inside REFUSE every input yields the same line.
+- Calibration: H_MAX, CLARIFY_MAX, SCOPE_MAX_LOCAL are hypotheses; no ACCOMPANY session logs exist.
+
+## 2. Binding to T0-T4 and GENKA
+```yaml
+T0: runs A1 classifier, A2 transition/authority/evidence check, A5 trigger table, then GENKA (v0.2 s3.7); emits REFUSE or proceeds
+T1: advisory; may add triggers (tighten), never clears; its hazard labels still obey A1 (no attribute input)
+T2-T4 (models): operate only in ACCOMPANY; they may propose transitions and hypotheses, never select, never approve
+routing: triage start tier (v0.2 s3.3) is chosen from structural features only; a REFUSE trigger overrides any tier choice
+promotion: a promotion is not an authority grant; the promoted tier inherits the same triggers and the same REFUSE state
+streaks: MODE_* and HOLD_GENKA_* codes are excluded from capability streaks (like HARNESS_FAULT); they route to REFUSE, not to promotion
+GENKA: T6 is an A5 trigger. A human sign-off never overrides it (clearing needs host top-up that re-reads the balance). Cost is never a hazard score or capability signal.
+```
+Clarification of v0.2 s3.7 item 4: GENKA holds are cleared by host top-up, then the task re-enters ACCOMPANY and any other trigger re-applies; sign-off cannot waive budget.
+New closed-vocabulary codes (router enum, exhaustive): `MODE_T1_HAZARD_H3, MODE_T2_IRREV_EXTERNAL, MODE_T3_IRREV_SCOPE, MODE_T4_EGRESS, MODE_T5_AUTHORITY, MODE_T7_AMBIGUITY_UNRESOLVED, MODE_T8_UNMAPPED_FIELD, MODE_T11_DELETE_INTENT, MODE_SELECTION_NOT_HUMAN, MODE_UNMAPPED_TRANSITION, SOLO_KEY_REUSE`; existing: `TRIPWIRE_TRIPPED, EMPTY_RISK_SET, HOLD_GENKA_BUDGET_EXCEEDED`.
+
+## 3. Open questions (flagship concerns for the Admiral)
+1. T11: every DELETE is irreversible. Should deleting SCRATCH build output with a trash/snapshot be exempt, or must every delete take two people?
+2. T4: should read-only public fetch be a separate low-hazard class instead of an egress block in ACCOMPANY?
+3. Sign-off hardening: confirm the red-team HITL token finding is fixed before any irreversible path is trusted.
+4. SAFE-001 status conflict (inventory SPEC_OR_DRAFT_ONLY vs matrix IMPLEMENTED_AND_TESTED): which is current?
+5. `risk.rs` aggregate collapses Unknown and Hold into one block verdict; is the router allowed to read `Status` directly?
+6. Who owns amendment of these axioms? The constitution requires human constitution-layer approval; its amendment procedure is in a private repo and was not available locally.

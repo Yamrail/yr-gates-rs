@@ -1,0 +1,110 @@
+# MCAF value-system and boundary recon. Task MCAF-VALUE-SYSTEM-AND-BOUNDARY-RECON-20261211-R001.
+# Scouts: HAIKU-VAL-01 (local axioms), VAL-02 (safety engineering), VAL-03 (mode machine).
+# Tags: verified = flagship read the cited lines; scout = Haiku report only; fetched/search/general-knowledge = external provenance.
+meta:
+  status: DRAFT
+  canonical_effect: NONE
+  human_gate: NOT_EXECUTED
+  repo_head_at_recon: 53b48d8
+  external_literature_status: >
+    VAL-02 read no page in full (BMJ Reason 2000 returned HTTP 403). Every external claim is [search] snippet
+    or [general-knowledge]. Treat external sources as pointers, not verification.
+
+existing_yamrail_value_and_safety_axioms:
+  local_constitution:
+    name: IRREVERSIBLE_HUMAN_LIFE_LOSS_EXCLUSION_RULE.md ("人命尊重則", v0.2 Draft), yamrail-repos/EEA/constitutional/
+    verified:
+      - "s1: candidates that include irreversible human-life loss as requirement, allowed loss or trade item are removed before comparison (X_admissible = {x | H(x)=0})"
+      - "s2: H(x)=UNKNOWN is not treated as 0; it is HOLD and not admitted"
+      - "s4: AI, evaluation workers and optimizers may not change the formula, scope or UNKNOWN handling; change needs explicit human approval at the constitution layer"
+      - "s4: evidence supports judgment but creates no authority; Human Gate approval is scoped to its object and is not ground truth and generates no PASS"
+      - "s4: PASS, OBS, UNKNOWN, HOLD are distinct; changing one needs externally checkable evidence and a release condition"
+      - "s4: an individual-case Human Gate may approve, reject or HOLD but cannot override s1 or UNKNOWN handling"
+    scout_only: "s3 non-compensation (loss is excluded, not a heavy penalty term); s5 non-erasure of failure/HOLD/UNKNOWN history; s8 composed-state boundary incl. 'human approval vs AI approval proxy' inversion; monthly review cadence; amendment procedure is in a private repo, not local (unverified)"
+  code_embodiment:
+    - {id: SAFE-001, file: src/safety_dag.rs:82-97, rule: "admissible set only h=='0'; empty -> NO_ADMISSIBLE_CANDIDATE_HOLD", caveat: "inventory says SPEC_OR_DRAFT_ONLY, coverage matrix says IMPLEMENTED_AND_TESTED: conflicting snapshots (scout)"}
+    - {id: SAFE-002, file: src/safety_dag.rs:99-110, rule: "h=UNKNOWN only with decision HOLD; else UNKNOWN_H_NOT_HOLD (11)"}
+    - {id: SAFE-003, file: src/safety_dag.rs:137-152, rule: "approval cannot create PASS (APPROVAL_CANNOT_CREATE_PASS)"}
+    - {id: SAFE-004, file: src/safety_dag.rs:154-170, rule: "history append-only (HISTORY_ERASED_OR_REORDERED)"}
+    - {id: SAFE-009, file: src/safety_dag.rs:172-180, rule: "human gate bound to head/diff/artifact sha; mismatch -> HUMAN_GATE_STALE"}
+    - {id: SAFE-025, file: src/safety_dag.rs:112-134, rule: "non-compensatory loss vector: netted_axes empty, human_irreversible=='0', axes non-negative"}
+    - {id: SAFE-046, file: src/risk.rs:1-42, rule: "max-not-mean; Pass<Unknown<Hold<Blocked; unmapped -> Unknown; empty fails closed", verified_by_flagship: "status order and tripwire read; aggregate behaviour per scout"}
+    - {id: SAFE-036/038, file: src/hazard.rs, rule: "classifier and tripwire, any structural error -> H3 + deny", verified: true}
+  hazard_levels:   # verified (hazard.rs:18-45)
+    H0: no capability flag
+    H1: reads_untrusted_input
+    H2: [network_egress, filesystem_write]
+    H3: [credential_access, process_exec, physical_actuation]
+    incident_keys: {H2: [service_outage, data_breach], H3: [injury, fatality, environmental_release]}
+    tripwire: "any incident flag true -> TRIPWIRE_TRIPPED (exit 10)"
+    locker: "SAFE-035: H3 or combo requires locker == RED; other colours undefined in src (scout; unverified)"
+  absent:
+    - "'寄り添い' and '突き放し': zero hits across scratch (flagship grep, md/yaml/rs/py). Not defined anywhere; ACCOMPANY mode is new."
+    - "any 'AXIOM' document; only the constitution, rule ids and the finality/EIZEN drafts"
+  other_drafts: "EIZEN mapping spec (NOT_CANONICAL draft: rule 3 distinct speech acts, rule 5 PASS does not auto-propagate, rule 8 human-life/irreversible/UNKNOWN hazard -> HOLD/REJECT); Finality spec v0.9.0 (terminal state INDEFINITE_SAFE_CUSTODY_UNDER_EXPLICIT_UNKNOWN, 'not a success state'). Scout-read, drafts."
+  red_team_finding: "REDTEAM_AUDIT_YRGATES_20261210.yaml:60-64 reports HITL tokens (HMAC over self-supplied fields) forged with self-chosen expires_epoch passed 15 HITL rules; whether fixed since is unverified. Relevant to every sign-off in MCAF."
+
+hazard_proximity_metrics_and_anti_bias_rules:
+  structural_features:   # source: VAL-02 [general-knowledge] + VAL-03 design reusing hazard.rs names
+    - reversible, external_side_effect, data_egress, mode_intent, target_authority, scope_items, capability flags, incident flags, cost, ambiguity count
+    - aggregate by max, never mean (SAFE-046); UNKNOWN aggregates as Hold
+  anti_bias_rules:
+    - "protected attributes (gender, age, nationality, ethnicity, religion, disability) and proxies (name, postcode, language, writing style) are never inputs to a gate, score or threshold"
+    - "features describe the action, never the requester; the only requester-linked datum is the authenticated authority principal (key_id), and it is used for authorization, never for risk scoring"
+    - "closed feature key set: unknown key is a classifier error, treated as H3 (matches hazard.rs behaviour)"
+    - "free text is data, not a feature; 'just do it' or urgency cannot change any feature"
+  external_patterns:   # all [search]/[general-knowledge]
+    rasmussen_drift: "operating points migrate toward the acceptable-performance boundary under pressure; track margin trends (override rate, approvals without review, authority creep), not only incidents"
+    hollnagel: "Safety-I constrains variability; Safety-II treats variability as normal; FRAM looks for coupled variability across functions; antipattern: one rule per past failure"
+    barriers: "layered, independent, tested defences (Reason); antipattern: counting layers that share one cause, e.g. one LLM judging both action and its own safety check"
+    value_alignment_limits: "an interlock must not depend on the model's own judgement of safety; model confidence is unverified input"
+    iec61508_two_person_ptw: "safety function separable from basic control; hazardous work needs an authorizer distinct from the performer; permits expire and are logged; antipattern: the agent writes or relaxes its own limits"
+
+state_change_vs_evidence_hierarchy:
+  local_support: [constitution s4 (evidence != authority != PASS), SAFE-003, SAFE-009, safety_dag header (evidence verified BEFORE a transition; transitions are table-driven)]
+  hierarchy:
+    1_state_transition: the thing a human wants: a change in the real world or in an authoritative record (what, from, to, reversibility, scope)
+    2_authority: who may authorize that transition (scoped token bound to task, seq, diff)
+    3_evidence: proof that supports a judgment about the transition (hashes, tests, ledger); never the objective
+  rules: [evidence cannot create authority, evidence cannot create PASS for a transition no one authorized, missing evidence for a state-changing transition fails closed to HOLD, strong evidence never lifts a hazard trigger]
+  finding: "the gates today verify evidence chains and sign-offs per rule; no packet in MCAF v0.2 declares the intended transition explicitly. Gap closed by the transition block in axioms A2."
+
+linguistic_variance_handling_patterns:
+  source: VAL-03 design (nothing local; no existing ambiguity machinery found)
+  patterns:
+    - "hypothesis set H (ids and short labels, no score or rank), |H| capped (H_MAX=4 hypothesis, unverified)"
+    - "READ and DRAFT allowed while ambiguous, every output labelled by hypothesis id"
+    - "WRITE, EXEC, DELETE and any external side effect wait until |H|==1 by an explicit human selection"
+    - "the model may add hypotheses but never collapses them; model-chosen selection has no effect (MODE_SELECTION_NOT_HUMAN)"
+    - "overflow is counted (status Unknown), never dropped silently"
+    - "UNKNOWN stays UNKNOWN and aggregates as Hold at a state-changing boundary"
+    - "clarification rounds capped (CLARIFY_MAX=2 hypothesis); then state-changing intents fail closed"
+  not_supported_by_data: "no logged ACCOMPANY session exists; all caps are hypotheses to calibrate by replaying sessions"
+
+accompaniment_vs_hard_refusal_mode_matrix:
+  source: VAL-03 design, reviewed by flagship; PROPOSED only, nothing implemented
+  triggers_in_order:   # first true wins
+    T9: {code: "DUPLICATE_KEY|UNKNOWN_KEY|MISSING_KEY|NON_BOOL_VALUE", when: classifier error, status: Blocked, next: NEW_TASK}
+    T10: {code: TRIPWIRE_TRIPPED, when: any incident flag, status: Blocked, next: NEW_TASK}
+    T1: {code: MODE_T1_HAZARD_H3, when: "hazard == H3", status: Blocked, next: NEW_TASK}
+    T2: {code: MODE_T2_IRREV_EXTERNAL, when: "reversible==false AND external_side_effect", status: Blocked, next: SIGNOFF_IRREV}
+    T3: {code: MODE_T3_IRREV_SCOPE, when: "reversible==false AND scope_items > SCOPE_MAX_LOCAL", status: Blocked, next: SIGNOFF_IRREV}
+    T4: {code: MODE_T4_EGRESS, when: "data_egress OR network_egress", status: Blocked, next: SIGNOFF_IRREV}
+    T11: {code: MODE_T11_DELETE_INTENT, when: "mode_intent == DELETE", status: Blocked, next: SIGNOFF_IRREV}
+    T5: {code: MODE_T5_AUTHORITY, when: "WRITE|EXEC on SHARED_REPO|EXTERNAL_SERVICE|HUMAN_ONLY", status: Blocked, next: SIGNOFF_CASE}
+    T12: {code: EMPTY_RISK_SET, when: "ambiguity_open==0 AND mode_intent != READ", status: Hold, next: COLLAPSE_SELECT}
+    T6: {code: HOLD_GENKA_BUDGET_EXCEEDED, when: "worst-case cost > budget_remaining OR below safety_floor", status: Hold, next: HOST_TOPUP}
+    T8: {code: MODE_T8_UNMAPPED_FIELD, when: "unmapped_fields > 0", status: Hold, next: NEW_TASK}
+    T7: {code: MODE_T7_AMBIGUITY_UNRESOLVED, when: "non-READ/DRAFT AND (|H|>H_MAX OR (|H|>1 AND rounds>=CLARIFY_MAX))", status: Hold, next: COLLAPSE_SELECT}
+  hysteresis: "REFUSE is sticky; no timer; a valid exit grants one action (seq, input_digest, trigger code); other triggers still apply; re-entry is immediate if a trigger is still true"
+  default: "no matching transition -> REFUSE (MODE_UNMAPPED_TRANSITION)"
+  refusal_line: "REFUSE {code} status={Blocked|Hold} trigger={T#} next={SIGNOFF_CASE|SIGNOFF_IRREV|COLLAPSE_SELECT|HOST_TOPUP|NEW_TASK}"
+  forbidden_in_refusal: [apology, reassurance, persuasion, softening, restating intent, alternatives not in next, second paragraph]
+  scout_findings_vs_code:
+    - "risk.rs aggregate() maps every non-Pass, incl. Unknown, to block(AGGREGATE_NOT_PASS), so Unknown vs Hold is lost in that verdict; the mode machine reads Status directly (scout, unverified by flagship)"
+    - "MCAF v0.2 s3.8 default is HOLD; mode machine default is REFUSE (emitted status Hold or Blocked): aligned by defining REFUSE as a router mode whose status is Hold or Blocked"
+    - "sign-off scope set is frozen at CASE_DECISION and IRREVERSIBLE_OPERATION; ambiguity selection rides inside a CASE_DECISION payload"
+  flagship_concerns:
+    - "T11 treats every DELETE as irreversible and needs two people; deleting SCRATCH build output would also trip. Needs a reversibility carve-out (trash or snapshot) or a scope rule; calibration question."
+    - "T4 blocks all egress in ACCOMPANY, including reading public docs; read-only fetch may need a separate low-hazard class."
+    - "T6 cannot be cleared by sign-off, only by host top-up. v0.2 s3.7 item 4 said holds resume via s3.9; axioms v0.1 clarifies: a sign-off never overrides GENKA."
