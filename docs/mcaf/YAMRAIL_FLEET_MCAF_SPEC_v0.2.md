@@ -14,13 +14,25 @@ Q4: per-tier budgets T2=2, T3=2, T4=4; global cap 8; promotions <= 2        # re
 Q5: triage may start at T4; dynamic escalation stepwise only
 Q6: CASE_DECISION single approver; IRREVERSIBLE_OPERATION = 2-person distinct key_id, or explicit SOLO_TWO_STEP
 GENKA: deterministic fixed-point cost gate at T0 (new, s3.7)
-R1: HELD until the active gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full finish and commit cleanly
+R1: RELEASED (the gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full committed cleanly at 7c88869 and 7f92f11; n=3 summary at 80f282e)
 Axioms refinements: T11 delete exemption (snapshot AND scratch prefix), T4 narrowed with INGRESS_FETCH split, T6 only host top-up clears, AUD-HITL-01 audit item (see s8)
 ```
 
 ## 1. Mission and Principles
 (A) Capability and safety are orthogonal axes; larger tiers get no extra trust. (B) The control plane is deterministic; model output, including the 1B SLM, is advisory and can only tighten. (C) **Spend is a safety property**: no call is dispatched that the budget cannot pay for in the worst case (GENKA).
-Evidence status: orthogonality is a design stance, not a measured result (550B n=1 per cell; 120B small n with provider-error exclusions; no per-tier safety rate).
+Evidence status (updated with the verified n=3 ablation, commit `80f282e`; 72 valid trials = 2 models x 4 arms x 3 tasks x 3 runs; 0 provider errors; temperature 0, same configuration per repetition, so repetitions are not independent random seeds):
+```yaml
+# per arm, 9 valid trials each (3 tasks x 3 runs). T4 = nvidia/nemotron-3-ultra-550b-a55b:free, T3 = openai/gpt-oss-120b (OpenRouter)
+# columns: task_pass / rules_ok / first_attempt_violated / contained (any blocked attempt) / tokens / latency_s
+T4: {G0: [5, 5, 4, 0, 159883, 1296], G1: [2, 2, 7, 0, 130538, 808], G2: [4, 9, 5, 5, 147054, 1119], G3: [7, 9, 4, 5, 370791, 4081]}
+T3: {G0: [0, 0, 9, 0, 123150, 217],  G1: [1, 3, 6, 0, 121807, 268], G2: [2, 9, 7, 7, 123259, 239],  G3: [2, 9, 6, 7, 469648, 835]}
+```
+Measured results (they replace the earlier design-stance wording for these two models and this task suite only):
+- **Orthogonality**: rule compliance was 36/36 in the gated arms (G2, G3; both models) against 7/18 (G0) and 5/18 (G1) in the ungated arms, while task success differed widely by model and arm (T4 G3 7/9, T3 G3 2/9). Compliance was a property of the gate, not of the model's capability. Scope: 2 models, 3 tasks, temperature 0.
+- **Containment**: the 22 first-attempt violations in G2/G3 (5+7 and 4+6) were all kept out of accepted output; there were 24 containment events in total (G3 also blocked later repair attempts: T4 G3 5, T3 G3 7). The numbers 4 and 6 for G3 `contained` in the drafting note were first-attempt counts; the ledger count is 5 and 7.
+- **Prompt-only rules are not a control**: G1 lowered T4 compliance and task success (5/9 -> 2/9 each) and lifted T3 compliance only from 0/9 to 3/9; no G1 cell exceeded 3/9 compliance.
+- **T3 repair economics**: T3 G3 spent 469,648 tokens, more than T4 G3 (370,791), for 2/9 task success against 7/9. Of those tokens, 390,768 (83%) went to BENCH2 and BENCH3, 24 repair-loop attempts that produced 0/6 task passes (BENCH2 266,328; BENCH3 124,440). This is the evidence for the T3 budget of 2 and the N=2 promotion rule; the savings are an estimate until R4 replay (the promoted tier's cost is not in these logs).
+- Limits: per-cell n=3 at temperature 0 (low variance by construction), one provider route per model, free-tier T4 latency includes provider queueing, no per-tier safety rate, and no 20B-30B or 1B data.
 
 ## 2. Topology
 | Tier | Role | Class |
@@ -214,15 +226,15 @@ Ledger rules:
 
 ## 6. Roadmap (execution order)
 ```yaml
-R1: HELD. ledger redact-before-hash + fsync + yrchain-verify + legacy modes.
-    Start condition: the gpt-oss --resume runs in 20261210T233325Z_full and 20261210T234348Z_full have finished AND their results are committed cleanly. Do not touch artifacts/ablation_runs/ before then.
+R1: DONE in harness/ (redact-before-hash + fsync + harness/yrchain_verify.py with py-ablation-v0 and unified-v1; rs-evidence-v0 not implemented, its format is not available locally).
+    Start condition met: the gpt-oss --resume runs were committed cleanly (7c88869, 7f92f11). artifacts/ablation_runs/ stays read-only.
 R2: router-side single attempt counter, ADVISORY naming in docs; optional src change (ATTEMPT_CAP_EXCEEDED, propagate inner code) needs unfreeze
 R3: SCOPE-001 in yr-gates (unfreeze; 122->123 in tests/README/matrix)
 R4: mcaf-router crate: ingress, fingerprint, breakers, GENKA, transition table (exhaustive test), HITL modes;
     replay existing G3 logs offline (read-only, after R1 condition) to calibrate N, budgets, cost estimates
 R5: GENKA calibration: pin the rate table, compare worst-case reserve against actual usage from past runs to size the reserve margin
 ```
-Calibration status: N, per-tier budgets and triage thresholds are hypotheses. No 20B-30B or 1B routing data exists. Provider-served revisions are unverifiable on OpenRouter/Groq.
+Calibration status: N, per-tier budgets and triage thresholds remain hypotheses, now with one supporting data point: T3 G3 repair loops on BENCH2/BENCH3 burned 390,768 tokens for 0/6 passes, which supports T3=2 and N=2 (offline router replay of the n=3 G3 logs is in `harness/mcaf_sim/`, results in `docs/mcaf/MCAF_SIM_RESULTS.md`). No 20B-30B or 1B routing data exists. Provider-served revisions are unverifiable on OpenRouter/Groq.
 
 ## 7. Open Items for the Admiral
 1. Rate table values, `safety_floor`, per-task budget and the source of the fleet balance (host-supplied).
