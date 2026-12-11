@@ -588,10 +588,15 @@ class Ledger:
                 self.records.append(e["record"])
 
     def append(self, rec):
+        """Redact BEFORE hashing, so the bytes that are hashed are the bytes that are stored (a registered secret can no longer break the chain)."""
+        rec = json.loads(redact(json.dumps(rec, ensure_ascii=True)))
         body = json.dumps(rec, sort_keys=True, ensure_ascii=True)
         h = sha(self.prev + body)
+        line = json.dumps({"prev": self.prev, "sha256": h, "record": rec}, ensure_ascii=True).encode("utf-8") + b"\n"
         with open(self.path, "ab") as f:
-            f.write(redact(json.dumps({"prev": self.prev, "sha256": h, "record": rec}, ensure_ascii=True)).encode("utf-8") + b"\n")
+            f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
         self.prev = h
         return h
 
