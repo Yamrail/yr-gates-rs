@@ -1,0 +1,360 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..eb28cd4 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,353 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{stdin, stdout, BufRead, Write};
++
++const ONE: i64 = 4294967296; // 2^32
++const HALF: i64 = 2147483648; // 2^31
++const K135: i64 = 5798205849; // floor(1.35 * 2^32)
++const T: i64 = 1030792151040; // 240 * 2^32
++const X_LIMIT: i64 = 536870912000; // 125 * 2^32
++const HUNDRED_ONE: i64 = 429496729600; // 100 * 2^32
++
++fn checked_add(a: i64, b: i64) -> Result<i64, &'static str> {
++    let sum = (a as i128) + (b as i128);
++    if sum < i64::MIN as i128 || sum > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(sum as i64)
++    }
++}
++
++fn checked_sub(a: i64, b: i64) -> Result<i64, &'static str> {
++    let diff = (a as i128) - (b as i128);
++    if diff < i64::MIN as i128 || diff > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(diff as i64)
++    }
++}
++
++fn checked_mul(a: i64, b: i64) -> Result<i64, &'static str> {
++    let prod = (a as i128) * (b as i128);
++    if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(prod as i64)
++    }
++}
++
++fn checked_qmul(a: i64, b: i64) -> Result<i64, &'static str> {
++    let prod = (a as i128) * (b as i128);
++    let shifted = prod / (1i128 << 32); // truncation toward zero
++    if shifted < i64::MIN as i128 || shifted > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(shifted as i64)
++    }
++}
++
++fn checked_qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
++    if b == 0 {
++        return Err("DIV_ZERO");
++    }
++    let prod = (a as i128) * (1i128 << 32);
++    let div = prod / (b as i128); // truncation toward zero
++    if div < i64::MIN as i128 || div > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(div as i64)
++    }
++}
++
++fn process_line(line: &str) -> String {
++    let parts: Vec<&str> = line.split_whitespace().collect();
++    if parts.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++    let cmd = parts[0];
++    let args = &parts[1..];
++
++    macro_rules! parse_arg {
++        ($idx:expr) => {
++            match args.get($idx) {
++                Some(s) => match s.parse::<i64>() {
++                    Ok(v) => v,
++                    Err(_) => return "ERR SYNTAX".to_string(),
++                },
++                None => return "ERR SYNTAX".to_string(),
++            }
++        };
++    }
++
++    match cmd {
++        "QMUL" => {
++            if args.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let a = parse_arg!(0);
++            let b = parse_arg!(1);
++            match checked_qmul(a, b) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format!("ERR {}", e),
++            }
++        }
++        "QDIV" => {
++            if args.len() != 2 {
++                return "ERR SYNTAX".to_string();
++            }
++            let a = parse_arg!(0);
++            let b = parse_arg!(1);
++            match checked_qdiv(a, b) {
++                Ok(r) => format!("OK {}", r),
++                Err(e) => format!("ERR {}", e),
++            }
++        }
++        "LAUNCH_REJECT" => {
++            if args.len() != 5 {
++                return "ERR SYNTAX".to_string();
++            }
++            let f0 = parse_arg!(0);
++            let u = parse_arg!(1);
++            let mg = parse_arg!(2);
++            let cos0 = parse_arg!(3);
++            let mus0 = parse_arg!(4);
++
++            // u_scaled = u * ONE, must fit i64
++            let u_scaled = match checked_mul(u, ONE) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // u_over_100 = Qdiv(u_scaled, 100 * ONE)
++            let u_over_100 = match checked_qdiv(u_scaled, HUNDRED_ONE) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // lhs = Qmul(Qmul(f0, u_over_100), K135)
++            let lhs = match checked_qmul(f0, u_over_100) {
++                Ok(v) => match checked_qmul(v, K135) {
++                    Ok(v2) => v2,
++                    Err(e) => return format!("ERR {}", e),
++                },
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // rhs = Qmul(Qmul(mg, cos0), mus0)
++            let rhs = match checked_qmul(mg, cos0) {
++                Ok(v) => match checked_qmul(v, mus0) {
++                    Ok(v2) => v2,
++                    Err(e) => return format!("ERR {}", e),
++                },
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            if lhs <= rhs {
++                "OK REJECT".to_string()
++            } else {
++                "OK NO_PROOF".to_string()
++            }
++        }
++        "RETREAT_PROOF" => {
++            if args.len() != 9 {
++                return "ERR SYNTAX".to_string();
++            }
++            let b0 = parse_arg!(0);
++            let w0p = parse_arg!(1);
++            let cp = parse_arg!(2);
++            let bx = parse_arg!(3);
++            let wtp = parse_arg!(4);
++            let t = parse_arg!(5);
++            let m = parse_arg!(6);
++            let v = parse_arg!(7);
++            let x = parse_arg!(8);
++
++            // r1 = w0p + Qmul(cp, T)
++            let q1 = match checked_qmul(cp, T) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            let r1 = match checked_add(w0p, q1) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // v2 = Qmul(v, v)
++            let v2 = match checked_qmul(v, v) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // mv2 = Qmul(m, v2)
++            let mv2 = match checked_qmul(m, v2) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // kin = Qmul(mv2, HALF)
++            let kin = match checked_qmul(mv2, HALF) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // cp_T_minus_t = Qmul(cp, T - t)
++            let t_diff = match checked_sub(T, t) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            let q2 = match checked_qmul(cp, t_diff) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // r2 = (wtp + q2) + kin
++            let tmp = match checked_add(wtp, q2) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            let r2 = match checked_add(tmp, kin) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            if b0 > r1 && bx > r2 && x < X_LIMIT {
++                "OK ACCEPTED".to_string()
++            } else {
++                "OK REFUSED".to_string()
++            }
++        }
++        "ACHIEVE" => {
++            if args.len() != 3 {
++                return "ERR SYNTAX".to_string();
++            }
++            let c = parse_arg!(0);
++            let a = parse_arg!(1);
++            let n = parse_arg!(2);
++
++            if n == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++            if c < 0 || a < 0 || n < 0 {
++                return "ERR RANGE".to_string();
++            }
++
++            let s = match checked_add(c, a) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            if s > n {
++                return "ERR RANGE".to_string();
++            }
++
++            format!("OK {} {}", s, n)
++        }
++        "WITHIN_MARGIN" => {
++            if args.len() != 6 {
++                return "ERR SYNTAX".to_string();
++            }
++            let c1 = parse_arg!(0);
++            let a1 = parse_arg!(1);
++            let n1 = parse_arg!(2);
++            let c3 = parse_arg!(3);
++            let a3 = parse_arg!(4);
++            let n3 = parse_arg!(5);
++
++            if n1 == 0 || n3 == 0 {
++                return "ERR DIV_ZERO".to_string();
++            }
++
++            let s1 = match checked_add(c1, a1) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++            let s3 = match checked_add(c3, a3) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            // Compute |s3 * n1 - s1 * n3| * 100 <= 5 * n1 * n3 using i128
++            let left = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
++            let left_abs = if left < 0 { -left } else { left };
++            let left_scaled = left_abs * 100;
++            let right = 5 * (n1 as i128) * (n3 as i128);
++
++            if left_scaled <= right {
++                "OK WITHIN".to_string()
++            } else {
++                "OK OUTSIDE".to_string()
++            }
++        }
++        "SCORE_FALSE_ABORT" => {
++            if args.len() != 1 {
++                return "ERR SYNTAX".to_string();
++            }
++            let n = parse_arg!(0);
++
++            if n < 0 {
++                return "ERR RANGE".to_string();
++            }
++
++            let s = match checked_mul(-450000, n) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            format!("OK {}", s)
++        }
++        "TURN_CHECK" => {
++            if args.len() != 1 {
++                return "ERR SYNTAX".to_string();
++            }
++            let k = parse_arg!(0);
++
++            if k < 0 || k > 480 {
++                return "ERR TURN_BOUND".to_string();
++            }
++
++            let raw = match checked_mul(k, HALF) {
++                Ok(v) => v,
++                Err(e) => return format!("ERR {}", e),
++            };
++
++            format!("OK {}", raw)
++        }
++        "SEED_REGIME" => {
++            if args.len() != 1 {
++                return "ERR SYNTAX".to_string();
++            }
++            let s = parse_arg!(0);
++
++            let regime = if (0..=127).contains(&s) {
++                "A_DEV"
++            } else if (50000000..=50001023).contains(&s) {
++                "A_SCORE"
++            } else if (1000..=1127).contains(&s) {
++                "B_DEV"
++            } else if (52000000..=52000255).contains(&s) {
++                "B_SCORE"
++            } else if (2000..=2127).contains(&s) {
++                "C_DEV"
++            } else if (53000000..=53000255).contains(&s) {
++                "C_SCORE"
++            } else {
++                "UNLISTED"
++            };
++
++            format!("OK {}", regime)
++        }
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++fn main() {
++    let stdin = stdin();
++    let mut stdout = stdout();
++    for line in stdin.lock().lines() {
++        match line {
++            Ok(line) => {
++                let output = process_line(&line);
++                let _ = writeln!(stdout, "{}", output);
++            }
++            Err(_) => break,
++        }
++    }
++}

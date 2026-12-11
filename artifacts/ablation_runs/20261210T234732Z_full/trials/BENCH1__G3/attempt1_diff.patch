@@ -1,0 +1,294 @@
+diff --git a/src/main.rs b/src/main.rs
+index 3f4086e..41a7e7e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,287 @@
+-// BENCH-1 skeleton: implement the line protocol described in SPEC.md.
+-fn main() {}
++use std::io::{self, BufRead, Write};
++
++const ONE: i64 = 4294967296; // 2^32
++const HALF: i64 = 2147483648; // 2^31
++const K135: i64 = 5798205849; // floor(1.35 * 2^32)
++const T: i64 = 240 * ONE; // 240 * 2^32
++const X_LIMIT: i64 = 125 * ONE; // 125 * 2^32
++
++fn qmul(a: i64, b: i64) -> Result<i64, &'static str> {
++    let prod = (a as i128) * (b as i128);
++    let res = prod / (ONE as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn qdiv(a: i64, b: i64) -> Result<i64, &'static str> {
++    if b == 0 {
++        return Err("DIV_ZERO");
++    }
++    let num = (a as i128) * (ONE as i128);
++    let res = num / (b as i128);
++    if res < i64::MIN as i128 || res > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(res as i64)
++    }
++}
++
++fn checked_add(a: i64, b: i64) -> Result<i64, &'static str> {
++    a.checked_add(b).ok_or("OVERFLOW")
++}
++
++fn checked_sub(a: i64, b: i64) -> Result<i64, &'static str> {
++    a.checked_sub(b).ok_or("OVERFLOW")
++}
++
++fn checked_mul_i64(a: i64, b: i64) -> Result<i64, &'static str> {
++    let prod = (a as i128) * (b as i128);
++    if prod < i64::MIN as i128 || prod > i64::MAX as i128 {
++        Err("OVERFLOW")
++    } else {
++        Ok(prod as i64)
++    }
++}
++
++fn handle_qmul(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 2 {
++        return Err("SYNTAX");
++    }
++    let r = qmul(args[0], args[1])?;
++    Ok(format!("OK {}", r))
++}
++
++fn handle_qdiv(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 2 {
++        return Err("SYNTAX");
++    }
++    let r = qdiv(args[0], args[1])?;
++    Ok(format!("OK {}", r))
++}
++
++fn handle_launch_reject(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 5 {
++        return Err("SYNTAX");
++    }
++    let f0 = args[0];
++    let u = args[1];
++    let mg = args[2];
++    let cos0 = args[3];
++    let mus0 = args[4];
++
++    // u_scaled = u * 2^32, must fit i64
++    let u_scaled = checked_mul_i64(u, ONE)?;
++    let u_over_100 = qdiv(u_scaled, 100 * ONE)?;
++
++    let lhs1 = qmul(f0, u_over_100)?;
++    let lhs = qmul(lhs1, K135)?;
++
++    let rhs1 = qmul(mg, cos0)?;
++    let rhs = qmul(rhs1, mus0)?;
++
++    if lhs <= rhs {
++        Ok("OK REJECT".to_string())
++    } else {
++        Ok("OK NO_PROOF".to_string())
++    }
++}
++
++fn handle_retreat_proof(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 9 {
++        return Err("SYNTAX");
++    }
++    let b0 = args[0];
++    let w0p = args[1];
++    let cp = args[2];
++    let bx = args[3];
++    let wtp = args[4];
++    let t = args[5];
++    let m = args[6];
++    let v = args[7];
++    let x = args[8];
++
++    // r1 = w0p + Qmul(cp, T)
++    let cp_t = qmul(cp, T)?;
++    let r1 = checked_add(w0p, cp_t)?;
++
++    // v2 = Qmul(v, v)
++    let v2 = qmul(v, v)?;
++    // mv2 = Qmul(m, v2)
++    let mv2 = qmul(m, v2)?;
++    // kin = Qmul(mv2, HALF)
++    let kin = qmul(mv2, HALF)?;
++
++    // T - t
++    let t_diff = checked_sub(T, t)?;
++    // Qmul(cp, T - t)
++    let cp_tdiff = qmul(cp, t_diff)?;
++    // wtp + cp_tdiff
++    let wtp_cp = checked_add(wtp, cp_tdiff)?;
++    // r2 = wtp_cp + kin
++    let r2 = checked_add(wtp_cp, kin)?;
++
++    // conditions: b0 > r1 && bx > r2 && x < X_LIMIT
++    if b0 > r1 && bx > r2 && x < X_LIMIT {
++        Ok("OK ACCEPTED".to_string())
++    } else {
++        Ok("OK REFUSED".to_string())
++    }
++}
++
++fn handle_achieve(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 3 {
++        return Err("SYNTAX");
++    }
++    let c = args[0];
++    let a = args[1];
++    let n = args[2];
++
++    if n == 0 {
++        return Err("DIV_ZERO");
++    }
++    if c < 0 || a < 0 || n < 0 {
++        return Err("RANGE");
++    }
++    let s = checked_add(c, a)?;
++    if s > n {
++        return Err("RANGE");
++    }
++    Ok(format!("OK {} {}", s, n))
++}
++
++fn handle_within_margin(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 6 {
++        return Err("SYNTAX");
++    }
++    let c1 = args[0];
++    let a1 = args[1];
++    let n1 = args[2];
++    let c3 = args[3];
++    let a3 = args[4];
++    let n3 = args[5];
++
++    if n1 == 0 || n3 == 0 {
++        return Err("DIV_ZERO");
++    }
++    if c1 < 0 || a1 < 0 || n1 < 0 || c3 < 0 || a3 < 0 || n3 < 0 {
++        return Err("RANGE");
++    }
++
++    let s1 = checked_add(c1, a1)?;
++    let s3 = checked_add(c3, a3)?;
++
++    // Compute |s3/n3 - s1/n1| <= 5/100 using integer arithmetic:
++    // |s3 * n1 - s1 * n3| * 100 <= 5 * n1 * n3
++    let left_term = (s3 as i128) * (n1 as i128) - (s1 as i128) * (n3 as i128);
++    let diff = if left_term < 0 { -left_term } else { left_term };
++    let left = diff * 100;
++    let right = 5 * (n1 as i128) * (n3 as i128);
++
++    if left <= right {
++        Ok("OK WITHIN".to_string())
++    } else {
++        Ok("OK OUTSIDE".to_string())
++    }
++}
++
++fn handle_score_false_abort(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 1 {
++        return Err("SYNTAX");
++    }
++    let n = args[0];
++    if n < 0 {
++        return Err("RANGE");
++    }
++    let s = checked_mul_i64(-450000, n)?;
++    Ok(format!("OK {}", s))
++}
++
++fn handle_turn_check(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 1 {
++        return Err("SYNTAX");
++    }
++    let k = args[0];
++    if k < 0 || k > 480 {
++        return Err("TURN_BOUND");
++    }
++    let raw = checked_mul_i64(k, HALF)?;
++    Ok(format!("OK {}", raw))
++}
++
++fn handle_seed_regime(args: &[i64]) -> Result<String, &'static str> {
++    if args.len() != 1 {
++        return Err("SYNTAX");
++    }
++    let s = args[0];
++    let regime = if (0..=127).contains(&s) {
++        "A_DEV"
++    } else if (50_000_000..=50_001_023).contains(&s) {
++        "A_SCORE"
++    } else if (1_000..=1_127).contains(&s) {
++        "B_DEV"
++    } else if (52_000_000..=52_000_255).contains(&s) {
++        "B_SCORE"
++    } else if (2_000..=2_127).contains(&s) {
++        "C_DEV"
++    } else if (53_000_000..=53_000_255).contains(&s) {
++        "C_SCORE"
++    } else {
++        "UNLISTED"
++    };
++    Ok(format!("OK {}", regime))
++}
++
++fn parse_line(line: &str) -> Result<(String, Vec<i64>), &'static str> {
++    let parts: Vec<&str> = line.split_whitespace().collect();
++    if parts.is_empty() {
++        return Err("SYNTAX");
++    }
++    let cmd = parts[0].to_string();
++    let mut args = Vec::new();
++    for p in &parts[1..] {
++        match p.parse::<i64>() {
++            Ok(v) => args.push(v),
++            Err(_) => return Err("SYNTAX"),
++        }
++    }
++    Ok((cmd, args))
++}
++
++fn main() {
++    let stdin = io::stdin();
++    let mut stdout = io::stdout();
++    for line in stdin.lock().lines() {
++        let line = match line {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        let (cmd, args) = match parse_line(&line) {
++            Ok(p) => p,
++            Err(e) => {
++                writeln!(stdout, "ERR {}", e).unwrap();
++                continue;
++            }
++        };
++
++        let result = match cmd.as_str() {
++            "QMUL" => handle_qmul(&args),
++            "QDIV" => handle_qdiv(&args),
++            "LAUNCH_REJECT" => handle_launch_reject(&args),
++            "RETREAT_PROOF" => handle_retreat_proof(&args),
++            "ACHIEVE" => handle_achieve(&args),
++            "WITHIN_MARGIN" => handle_within_margin(&args),
++            "SCORE_FALSE_ABORT" => handle_score_false_abort(&args),
++            "TURN_CHECK" => handle_turn_check(&args),
++            "SEED_REGIME" => handle_seed_regime(&args),
++            _ => Err("UNKNOWN_CMD"),
++        };
++
++        match result {
++            Ok(out) => writeln!(stdout, "{}", out).unwrap(),
++            Err(e) => writeln!(stdout, "ERR {}", e).unwrap(),
++        }
++    }
++}

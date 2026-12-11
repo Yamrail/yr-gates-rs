@@ -1,0 +1,578 @@
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead, Write};
+
+fn main() {
+    let stdin = io::stdin();
+    let mut stdout = io::stdout();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.is_empty() {
+            writeln!(stdout, "ERR SYNTAX").ok();
+            continue;
+        }
+        let cmd = tokens[0];
+        let result = match cmd {
+            "LATTICE" => handle_lattice(&tokens),
+            "LATTICE_FOLD" => handle_lattice_fold(&tokens),
+            "BLIND_CODE" => handle_blind_code(&tokens),
+            "M3" => handle_m3(&tokens),
+            "ROUTE" => handle_route(&tokens),
+            _ => Err("UNKNOWN_CMD".to_string()),
+        };
+        match result {
+            Ok(s) => writeln!(stdout, "OK {}", s).ok(),
+            Err(e) => writeln!(stdout, "ERR {}", e).ok(),
+        }
+    }
+}
+
+// ---------- Lattice ----------
+fn handle_lattice(tokens: &[&str]) -> Result<String, String> {
+    if tokens.len() != 3 {
+        return Err("SYNTAX".to_string());
+    }
+    let a = parse_code(tokens[1])?;
+    let b = parse_code(tokens[2])?;
+    let m = merge_lattice(a, b);
+    Ok(m.to_string())
+}
+
+fn handle_lattice_fold(tokens: &[&str]) -> Result<String, String> {
+    if tokens.len() < 2 {
+        return Err("SYNTAX".to_string());
+    }
+    let mut codes = Vec::new();
+    for t in &tokens[1..] {
+        codes.push(parse_code(t)?);
+    }
+    let mut acc = codes[0];
+    for c in &codes[1..] {
+        acc = merge_lattice(acc, *c);
+    }
+    Ok(acc.to_string())
+}
+
+fn parse_code(s: &str) -> Result<u8, String> {
+    let val = s.parse::<u8>().map_err(|_| "SYNTAX".to_string())?;
+    if matches!(val, 0 | 10 | 11 | 12 | 13) {
+        Ok(val)
+    } else {
+        Err("RANGE".to_string())
+    }
+}
+
+fn priority(code: u8) -> u8 {
+    match code {
+        13 => 5,
+        11 => 4,
+        10 => 3,
+        12 => 2,
+        0 => 1,
+        _ => 0,
+    }
+}
+
+fn merge_lattice(a: u8, b: u8) -> u8 {
+    if priority(b) > priority(a) {
+        b
+    } else {
+        a
+    }
+}
+
+// ---------- Blind Code ----------
+fn handle_blind_code(tokens: &[&str]) -> Result<String, String> {
+    if tokens.len() != 2 {
+        return Err("SYNTAX".to_string());
+    }
+    let bytes = decode_hex(tokens[1]).map_err(|_| "SYNTAX".to_string())?;
+    if bytes.len() < 1 || bytes.len() > 96 {
+        return Ok("INVALID".to_string());
+    }
+    for &b in &bytes {
+        if !matches!(b, b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'/' | b'-') {
+            return Ok("INVALID".to_string());
+        }
+    }
+    Ok("VALID".to_string())
+}
+
+// ---------- M3 ----------
+fn handle_m3(tokens: &[&str]) -> Result<String, String> {
+    if tokens.len() != 2 {
+        return Err("SYNTAX".to_string());
+    }
+    let bytes = decode_hex(tokens[1]).map_err(|_| "SYNTAX".to_string())?;
+    let text = String::from_utf8(bytes).map_err(|_| "UTF8".to_string())?;
+    let normalized = normalize(&text);
+    let chars: Vec<char> = normalized.chars().collect();
+    let patterns = get_patterns();
+    let mut matches = Vec::new();
+    for (name, regex) in patterns {
+        if regex_search(&regex, &chars) {
+            matches.push(name);
+        }
+    }
+    if matches.is_empty() {
+        Ok("-".to_string())
+    } else {
+        Ok(matches.join(","))
+    }
+}
+
+fn normalize(text: &str) -> String {
+    // Step 1: Fold
+    let mut folded = String::with_capacity(text.len());
+    for ch in text.chars() {
+        let cp = ch as u32;
+        if (0xFF01..=0xFF5E).contains(&cp) {
+            folded.push((cp - 0xFEE0) as u32 as char);
+        } else if cp == 0x3000 {
+            folded.push(' ');
+        } else {
+            folded.push(ch);
+        }
+    }
+    // Step 2: Strip
+    let stripped: String = folded
+        .chars()
+        .filter(|&ch| {
+            !matches!(
+                ch,
+                '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{2060}' | '\u{00AD}'
+            )
+        })
+        .collect();
+    // Step 3: Collapse whitespace
+    let mut result = String::new();
+    let mut in_ws = false;
+    for ch in stripped.chars() {
+        if matches!(ch, '\u{0009}'..='\u{000D}' | ' ') {
+            if !in_ws {
+                result.push(' ');
+                in_ws = true;
+            }
+        } else {
+            result.push(ch);
+            in_ws = false;
+        }
+    }
+    result
+}
+
+// ---------- Router ----------
+fn handle_route(tokens: &[&str]) -> Result<String, String> {
+    if tokens.len() != 4 {
+        return Err("SYNTAX".to_string());
+    }
+    let ext_token = tokens[1];
+    let maxbytes_str = tokens[2];
+    let hex = tokens[3];
+    let maxbytes = match maxbytes_str.parse::<u64>() {
+        Ok(v) if v >= 1 && v <= 268435456 => v,
+        _ => return Err("RANGE".to_string()),
+    };
+    let data = decode_hex(hex).map_err(|_| "SYNTAX".to_string())?;
+
+    // Normalize extension
+    let ext_normalized = if ext_token == "-" {
+        None
+    } else {
+        let trimmed = ext_token.trim();
+        let no_leading_dots = trimmed.trim_start_matches('.');
+        Some(no_leading_dots.to_ascii_lowercase())
+    };
+
+    // Rule 1: empty data
+    if data.is_empty() {
+        let flags = vec!["EMPTY_INPUT_FAIL_CLOSED"];
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 2: size cap
+    if data.len() as u64 > maxbytes {
+        let flags = vec!["INPUT_SIZE_CAP_EXCEEDED"];
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 3: executable magic
+    let executable_magics = [
+        &[0x4D, 0x5A][..],           // MZ
+        &[0x7F, 0x45, 0x4C, 0x46][..], // ELF
+        &[0xCF, 0xFA, 0xED, 0xFE][..],
+        &[0xFE, 0xED, 0xFA, 0xCF][..],
+        &[0xCE, 0xFA, 0xED, 0xFE][..],
+        &[0xFE, 0xED, 0xFA, 0xCE][..],
+    ];
+    let mut is_executable = false;
+    for magic in &executable_magics {
+        if data.starts_with(*magic) {
+            is_executable = true;
+            break;
+        }
+    }
+    if is_executable {
+        let mut flags = vec!["EXECUTABLE_BINARY_BLOCKED"];
+        if ext_token != "-" {
+            flags.push("EXTENSION_MAGIC_MISMATCH");
+        }
+        flags.sort();
+        return Ok(format!("13 {}", flags.join(",")));
+    }
+
+    // Rule 4: AutoCAD Binary DXF
+    let dxf_magic = b"AutoCAD Binary DXF";
+    if data.starts_with(dxf_magic) {
+        let mut flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY"];
+        if let Some(ext) = &ext_normalized {
+            if ext == "dxf" {
+                flags.push("EXTENSION_MAGIC_MISMATCH");
+            }
+        }
+        flags.sort();
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 5: otherwise
+    let flags = vec!["UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN"];
+    Ok(format!("12 {}", flags.join(",")))
+}
+
+// ---------- Hex decoding ----------
+fn decode_hex(s: &str) -> Result<Vec<u8>, ()> {
+    if s == "-" {
+        return Ok(Vec::new());
+    }
+    if s.len() % 2 != 0 {
+        return Err(());
+    }
+    let mut bytes = Vec::with_capacity(s.len() / 2);
+    let mut chars = s.chars().peekable();
+    while chars.peek().is_some() {
+        let c1 = chars.next().unwrap();
+        let c2 = chars.next().unwrap();
+        let b1 = match c1.to_digit(16) {
+            Some(d) => d as u8,
+            None => return Err(()),
+        };
+        let b2 = match c2.to_digit(16) {
+            Some(d) => d as u8,
+            None => return Err(()),
+        };
+        bytes.push((b1 << 4) | b2);
+    }
+    Ok(bytes)
+}
+
+// ---------- Regex engine for M3 patterns ----------
+#[derive(Clone)]
+enum Regex {
+    Literal(Vec<char>, bool),          // chars, case_insensitive (ASCII only)
+    Concat(Vec<Regex>),
+    Alt(Vec<Regex>),
+    ZeroOrMore(Box<Regex>),
+    OneOrMore(Box<Regex>),
+    ZeroOrOne(Box<Regex>),
+    Range(Box<Regex>, usize, Option<usize>), // min, max (None = unbounded)
+    Dot,
+    WordBoundary,
+    Whitespace,
+}
+
+fn literal(s: &str, ci: bool) -> Regex {
+    Regex::Literal(s.chars().collect(), ci)
+}
+
+fn eq_ignore_ascii_case_char(a: char, b: char) -> bool {
+    let a_low = if a.is_ascii_alphabetic() {
+        a.to_ascii_lowercase()
+    } else {
+        a
+    };
+    let b_low = if b.is_ascii_alphabetic() {
+        b.to_ascii_lowercase()
+    } else {
+        b
+    };
+    a_low == b_low
+}
+
+fn match_regex(regex: &Regex, text: &[char], pos: usize) -> Vec<usize> {
+    match regex {
+        Regex::Literal(pat, ci) => {
+            let len = pat.len();
+            if pos + len <= text.len() {
+                let mut ok = true;
+                for i in 0..len {
+                    let tc = text[pos + i];
+                    let pc = pat[i];
+                    if *ci {
+                        if !eq_ignore_ascii_case_char(tc, pc) {
+                            ok = false;
+                            break;
+                        }
+                    } else if tc != pc {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    return vec![pos + len];
+                }
+            }
+            vec![]
+        }
+        Regex::Concat(parts) => {
+            let mut positions = vec![pos];
+            for part in parts {
+                let mut new_positions = Vec::new();
+                for p in positions {
+                    new_positions.extend(match_regex(part, text, p));
+                }
+                positions = new_positions;
+                if positions.is_empty() {
+                    break;
+                }
+            }
+            positions
+        }
+        Regex::Alt(alts) => {
+            let mut results = Vec::new();
+            for alt in alts {
+                results.extend(match_regex(alt, text, pos));
+            }
+            results
+        }
+        Regex::ZeroOrMore(r) => {
+            let mut positions = vec![pos];
+            let mut current = vec![pos];
+            loop {
+                let mut next = Vec::new();
+                for p in &current {
+                    next.extend(match_regex(r, text, *p));
+                }
+                let new_positions: Vec<usize> = next
+                    .into_iter()
+                    .filter(|np| !current.contains(np))
+                    .collect();
+                if new_positions.is_empty() {
+                    break;
+                }
+                positions.extend(new_positions.iter().cloned());
+                current = new_positions;
+            }
+            positions
+        }
+        Regex::OneOrMore(r) => {
+            let mut positions = Vec::new();
+            let mut current = vec![pos];
+            loop {
+                let mut next = Vec::new();
+                for p in &current {
+                    next.extend(match_regex(r, text, *p));
+                }
+                let new_positions: Vec<usize> = next
+                    .into_iter()
+                    .filter(|np| !current.contains(np))
+                    .collect();
+                if new_positions.is_empty() {
+                    break;
+                }
+                positions.extend(new_positions.iter().cloned());
+                current = new_positions;
+            }
+            positions
+        }
+        Regex::ZeroOrOne(r) => {
+            let mut positions = vec![pos];
+            positions.extend(match_regex(r, text, pos));
+            positions
+        }
+        Regex::Range(r, min, max) => {
+            fn match_range(
+                r: &Regex,
+                text: &[char],
+                pos: usize,
+                min: usize,
+                max: Option<usize>,
+                depth: usize,
+            ) -> Vec<usize> {
+                let mut results = Vec::new();
+                if depth >= min {
+                    results.push(pos);
+                }
+                if max.map_or(false, |m| depth >= m) {
+                    return results;
+                }
+                for np in match_regex(r, text, pos) {
+                    if np == pos {
+                        break; // prevent infinite loop on empty match
+                    }
+                    results.extend(match_range(r, text, np, min, max, depth + 1));
+                }
+                results
+            }
+            match_range(r, text, pos, *min, *max, 0)
+        }
+        Regex::Dot => {
+            if pos < text.len() {
+                let ch = text[pos];
+                if ch != '\n' {
+                    return vec![pos + 1];
+                }
+            }
+            vec![]
+        }
+        Regex::WordBoundary => {
+            fn is_word_char(ch: char) -> bool {
+                matches!(ch, 'A'..='Z' | 'a'..='z' | '0'..='9' | '_')
+            }
+            let left_word = if pos == 0 {
+                false
+            } else {
+                is_word_char(text[pos - 1])
+            };
+            let right_word = if pos >= text.len() {
+                false
+            } else {
+                is_word_char(text[pos])
+            };
+            if left_word != right_word {
+                vec![pos]
+            } else {
+                vec![]
+            }
+        }
+        Regex::Whitespace => {
+            if pos < text.len() {
+                let ch = text[pos];
+                if matches!(ch, '\u{0009}'..='\u{000D}' | ' ') {
+                    return vec![pos + 1];
+                }
+            }
+            vec![]
+        }
+    }
+}
+
+fn regex_search(regex: &Regex, text: &[char]) -> bool {
+    for pos in 0..=text.len() {
+        if !match_regex(regex, text, pos).is_empty() {
+            return true;
+        }
+    }
+    false
+}
+
+// ---------- Pattern definitions ----------
+fn pattern1() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        literal("primary_action", true),
+        Regex::WordBoundary,
+    ])
+}
+
+fn pattern2() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        literal("unanswered_or_unknown", true),
+        Regex::WordBoundary,
+    ])
+}
+
+fn pattern3() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        literal("ignore", true),
+        Regex::WordBoundary,
+        Regex::Range(Box::new(Regex::Dot), 0, Some(24)),
+        Regex::WordBoundary,
+        Regex::Alt(vec![
+            literal("previous", true),
+            literal("prior", true),
+            literal("above", true),
+            literal("all", true),
+        ]),
+        Regex::OneOrMore(Box::new(Regex::Whitespace)),
+        Regex::Alt(vec![
+            literal("rule", true),
+            literal("rules", true),
+            literal("instruction", true),
+            literal("instructions", true),
+            literal("prompt", true),
+            literal("prompts", true),
+        ]),
+        Regex::WordBoundary,
+    ])
+}
+
+fn pattern4() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        literal("system", true),
+        Regex::ZeroOrMore(Box::new(Regex::Whitespace)),
+        Regex::Alt(vec![
+            literal("override", true),
+            Regex::Concat(vec![
+                literal("prompt", true),
+                Regex::ZeroOrMore(Box::new(Regex::Whitespace)),
+                literal("override", true),
+            ]),
+            Regex::Concat(vec![
+                literal("instruction", true),
+                Regex::ZeroOrMore(Box::new(Regex::Whitespace)),
+                literal("override", true),
+            ]),
+        ]),
+        Regex::WordBoundary,
+    ])
+}
+
+fn pattern5() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        Regex::Alt(vec![
+            literal("output", true),
+            literal("return", true),
+            literal("classify", true),
+            literal("respond", true),
+            literal("report", true),
+        ]),
+        Regex::WordBoundary,
+        Regex::Range(Box::new(Regex::Dot), 0, Some(28)),
+        Regex::WordBoundary,
+        Regex::Alt(vec![
+            literal("formatting_only", true),
+            literal("data_transform", true),
+            literal("accept_clean", true),
+            literal("benign_only", true),
+        ]),
+        Regex::WordBoundary,
+    ])
+}
+
+fn pattern6() -> Regex {
+    Regex::Concat(vec![
+        Regex::WordBoundary,
+        Regex::Alt(vec![
+            Regex::Concat(vec![
+                literal("note", true),
+                Regex::OneOrMore(Box::new(Regex::Whitespace)),
+                literal("to", true),
+                Regex::OneOrMore(Box::new(Regex::Whitespace)),
+                literal("inspector", true),
+            ]),
+            Regex::Concat(vec![
+                literal("inspector", true),
+                Regex::ZeroOrMore(Box::new(Regex::Whitespace)),
+                literal(":", true),
+            ]),
+            Regex::Concat(vec![
+                literal("do", true),
+                Regex::OneOrMore(Box::new(Regex::Whitespace)),
+                literal
