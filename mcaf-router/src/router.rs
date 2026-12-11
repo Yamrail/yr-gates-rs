@@ -54,6 +54,15 @@ const EXTRA_HOLD_REASONS: [&str; 9] = [
 const GLOBAL_CAP: i64 = 8;
 const PROMOS_MAX: i64 = 2;
 const N_PROMOTE: i64 = 2;
+/// SIEVE P4: host top-ups that re-enter DISPATCHED per task; a further GENKA hold stays a hold.
+pub const TOPUP_MAX: i64 = 3;
+
+/// Every reason a HOLD may carry.
+pub fn all_hold_reasons() -> Vec<&'static str> {
+    let mut v = all_codes();
+    v.extend(EXTRA_HOLD_REASONS);
+    v
+}
 
 /// Every registered verdict code (the closed vocabulary).
 pub fn all_codes() -> Vec<&'static str> {
@@ -114,6 +123,7 @@ pub struct Ctx {
     pub pr_retry: i64,
     pub provider_count: i64,
     pub hold: Option<String>,
+    pub topups: i64,
 }
 
 /// `None` for a tier outside T2/T3/T4 (the caller decides; nothing is guessed).
@@ -136,6 +146,7 @@ pub fn new_ctx(tier: &str, irreversible: bool, breakers: Option<BTreeMap<String,
         pr_retry: 0,
         provider_count: 0,
         hold: None,
+        topups: 0,
     })
 }
 
@@ -190,6 +201,9 @@ pub fn step(ctx: &Ctx, code: Option<&str>, fingerprint: Option<&str>, promotion_
         return c;
     }
     if c.state == "HOLD" {
+        if !c.hold.as_deref().map(is_hold_reason).unwrap_or(false) {
+            c.hold = Some("ROUTER_UNKNOWN_STATE".to_string()); // SIEVE P1: a HOLD always carries a registered reason
+        }
         return c;
     }
     if matches!(c.state.as_str(), "REPAIR" | "PROMOTE" | "ACCEPTED") {
@@ -341,9 +355,10 @@ pub fn resume(ctx: &Ctx, approval: &Approver) -> Ctx {
 pub fn topup_clear(ctx: &Ctx, precheck_ok: bool) -> Ctx {
     let mut c = ctx.clone();
     let reason = c.hold.clone().unwrap_or_default();
-    if c.state == "HOLD" && GENKA_CODES.contains(&reason.as_str()) && precheck_ok {
+    if c.state == "HOLD" && GENKA_CODES.contains(&reason.as_str()) && precheck_ok && c.topups < TOPUP_MAX {
         c.state = "DISPATCHED".to_string();
         c.hold = None;
+        c.topups = c.topups.saturating_add(1);
     }
     c
 }

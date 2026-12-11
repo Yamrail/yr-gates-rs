@@ -89,7 +89,7 @@ def ec01():
     n, bad = 0, 0
     for bname, base in bases.items():
         for st, code in itertools.product(list(rt.STATES) + bad_states, list(rt.CODES) + bad_codes):
-            c0 = dict(copy.deepcopy(base), state=st, hold="PRIOR_REASON")
+            c0 = dict(copy.deepcopy(base), state=st, hold="PROVIDER_HARD_ERROR")
             snap = copy.deepcopy(c0)
             try:
                 r1 = rt.step(c0, code, "fp")
@@ -99,8 +99,8 @@ def ec01():
                 rec("EC-01", "no exception %s %r %r" % (bname, st, str(code)[:20]), False, repr(e))
                 continue
             n += 1
-            ok_closed = r1["state"] in rt.STATES and (r1["state"] != "HOLD" or r1["hold"] in rt.HOLD_REASONS or r1["hold"] == "PRIOR_REASON")
-            exp = oracle(st, code, dict(base, hold="PRIOR_REASON"))
+            ok_closed = r1["state"] in rt.STATES and (r1["state"] != "HOLD" or r1["hold"] in rt.HOLD_REASONS or r1["hold"] == "PROVIDER_HARD_ERROR")
+            exp = oracle(st, code, dict(base, hold="PROVIDER_HARD_ERROR"))
             got = (r1["state"], r1["hold"] if r1["state"] == "HOLD" else None)
             if not (r1 == r2 and c0 == snap and ok_closed and got == exp):
                 bad += 1
@@ -154,6 +154,16 @@ def ec01():
     rec("EC-01", "resume never clears HARNESS_FAULT or any GENKA hold, whatever the approval",
         all(rt.resume(dict(rt.new_ctx("T3"), state="HOLD", hold=h), good)["state"] == "HOLD" and rt.resume(dict(rt.new_ctx("T3"), state="HOLD", hold=h), True)["state"] == "HOLD"
             for h in ("HARNESS_FAULT",) + rt.GENKA_CODES))
+    hc = dict(rt.new_ctx("T3"), state="HOLD", hold=None)
+    rec("EC-01", "SIEVE P1: a HOLD context without a registered reason is normalised to ROUTER_UNKNOWN_STATE on the next step", rt.step(hc, "PASS")["hold"] == "ROUTER_UNKNOWN_STATE" and rt.step(dict(hc, hold="NOT_A_REASON"), "PASS")["hold"] == "ROUTER_UNKNOWN_STATE")
+    tc = rt.new_ctx("T3")
+    loop_ok = True
+    for n in range(rt.TOPUP_MAX):
+        tc = rt.step(dict(tc, state="GATED"), "HOLD_GENKA_BUDGET_EXCEEDED")
+        tc = rt.topup_clear(tc, True)
+        loop_ok = loop_ok and tc["state"] == "DISPATCHED" and tc["topups"] == n + 1
+    tc = rt.step(dict(tc, state="GATED"), "HOLD_GENKA_BUDGET_EXCEEDED")
+    rec("EC-01", "SIEVE P4: host top-ups re-enter DISPATCHED at most TOPUP_MAX times per task (no unbounded HOLD<->DISPATCHED loop)", loop_ok and rt.topup_clear(tc, True)["state"] == "HOLD")
     rec("EC-01", "resume on a non-HOLD context is a no-op", rt.resume(dict(rt.new_ctx("T3"), state="GATED"), True)["state"] == "GATED")
     finding("EC-01", "s3.8 'DISPATCHED: all: GATED' consumes no verdict: the driver must present the verdict again in GATED. Implemented literally; the table does not say what a code arriving in DISPATCHED means.")
     finding("EC-01", "s3.8 has no row for a verdict arriving with zero attempts left, nor for global_left==0: implemented as HOLD(RETRY_CAP_EXCEEDED) and as 'tighter wins' (treated like left==0).")

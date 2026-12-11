@@ -117,6 +117,16 @@
     "detail": ""
    },
    {
+    "name": "SIEVE P1: a HOLD context without a registered reason is normalised to ROUTER_UNKNOWN_STATE on the next step",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "name": "SIEVE P4: host top-ups re-enter DISPATCHED at most TOPUP_MAX times per task (no unbounded HOLD<->DISPATCHED loop)",
+    "ok": true,
+    "detail": ""
+   },
+   {
     "name": "resume on a non-HOLD context is a no-op",
     "ok": true,
     "detail": ""

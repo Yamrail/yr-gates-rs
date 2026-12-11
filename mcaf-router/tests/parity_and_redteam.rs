@@ -88,6 +88,7 @@ fn ctx_from(v: &Value) -> Result<Ctx, String> {
         pr_retry: int("pr_retry")?,
         provider_count: int("provider_count")?,
         hold: opt_str(field(v, "hold")?),
+        topups: field(v, "topups").ok().and_then(|x| x.as_int()).and_then(|x| i64::try_from(x).ok()).unwrap_or(0),
     })
 }
 fn ctx_to(c: &Ctx) -> Value {
@@ -107,6 +108,7 @@ fn ctx_to(c: &Ctx) -> Value {
         ("pr_retry", i(i128::from(c.pr_retry))),
         ("provider_count", i(i128::from(c.provider_count))),
         ("hold", c.hold.as_ref().map(|t| s(t)).unwrap_or(Value::Null)),
+        ("topups", i(i128::from(c.topups))),
     ])
 }
 
@@ -830,4 +832,33 @@ fn value_json_roundtrip_and_canonical_form() -> T {
     let want = "{\"a\":true,\"b\":[1,2,{\"a\":\"\\u00e9\\ud83d\\ude00\",\"z\":null}]}";
     eq(v.canonical(), want.to_string(), "sorted keys, ascii, surrogate pairs")?;
     check(parse_json("{").is_err() && parse_json("[1,]").is_err() && parse_json("01x").is_err(), "strict parser")
+}
+
+// =====================================================================  SIEVE regressions
+#[test]
+fn sieve_p1_hold_always_carries_a_registered_reason() -> T {
+    for bad in [None, Some("NOT_A_REASON".to_string())] {
+        let mut c = router::new_ctx("T3", false, None, None, None, None).ok_or("ctx")?;
+        c.state = "HOLD".into();
+        c.hold = bad;
+        let o = router::step(&c, Some("PASS"), None, true, None, false);
+        eq(o.hold.as_deref(), Some("ROUTER_UNKNOWN_STATE"), "reason normalised")?;
+        eq(o.state.as_str(), "HOLD", "still a hold")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn sieve_p4_topups_are_bounded() -> T {
+    let mut c = router::new_ctx("T3", false, None, None, None, None).ok_or("ctx")?;
+    for n in 0..router::TOPUP_MAX {
+        c.state = "GATED".into();
+        c = router::step(&c, Some("HOLD_GENKA_BUDGET_EXCEEDED"), None, true, None, false);
+        eq(c.hold.as_deref(), Some("HOLD_GENKA_BUDGET_EXCEEDED"), "genka hold")?;
+        c = router::topup_clear(&c, true);
+        eq((c.state.as_str(), c.topups), ("DISPATCHED", n + 1), "top-up re-enters and is counted")?;
+    }
+    c.state = "GATED".into();
+    c = router::step(&c, Some("HOLD_GENKA_BUDGET_EXCEEDED"), None, true, None, false);
+    eq(router::topup_clear(&c, true).state.as_str(), "HOLD", "a further top-up cannot loop the task forever")
 }

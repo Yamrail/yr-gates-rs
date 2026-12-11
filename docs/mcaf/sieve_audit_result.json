@@ -1,0 +1,31 @@
+{
+ "details": {},
+ "export_cells": 24288,
+ "notes": {
+  "cells": 24288,
+  "classes": 264,
+  "distinct_outcomes": 62,
+  "edges_explored": 168348365,
+  "hold_reasons_unreached_verdict_only": [
+   "BLINDING_HOLD_WITH_REASON",
+   "BUILD_FAILED",
+   "PASS",
+   "PROVIDER_ERROR",
+   "REPAIR_BUDGET_EXHAUSTED",
+   "STATIC_AUDIT_FAILED",
+   "TASK_ASSERTION_FAILED"
+  ],
+  "longest_path_edges": 46,
+  "mode_exit_rows": 13,
+  "reachable_concrete_states": 1980569,
+  "unbound_bool_accepts": 15613
+ },
+ "violations": {
+  "P1": 0,
+  "P2": 0,
+  "P3": 0,
+  "P4": 0,
+  "P5": 0,
+  "P6": 0
+ }
+}

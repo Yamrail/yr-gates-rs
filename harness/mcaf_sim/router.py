@@ -22,13 +22,14 @@ HOLD_REASONS = frozenset(CODES) | {"HOLD_BB_EXHAUSTED", "HOLD_PROMOTE_EXHAUSTED"
 TIERS = ("T2", "T3", "T4")
 BUDGETS = {"T2": 2, "T3": 2, "T4": 4}
 GLOBAL_CAP, PROMOS_MAX, N_PROMOTE = 8, 2, 2
+TOPUP_MAX = 3      # SIEVE P4: host top-ups that re-enter DISPATCHED per task; a 4th GENKA hold stays a hold (no unbounded HOLD<->DISPATCHED loop)
 CTX = {"T2": 32_768, "T3": 131_072, "T4": 262_144}      # GAP: spec gives no ctx table; illustrative, used only for the 413 rule
 
 
 def new_ctx(tier="T3", irreversible=False, breakers=None, task=None, seq=None, to_sha256=None):
     return {"task": task, "seq": seq, "to_sha256": to_sha256, "state": "DISPATCHED", "tier": tier, "tier_left": BUDGETS[tier], "global_left": GLOBAL_CAP, "promos": 0, "streak": 0, "last_key": None,
             "irreversible": irreversible, "breakers": dict(breakers or {t: "closed" for t in TIERS}), "pr_retry": 0, "provider_count": 0,
-            "hold": None, "log": []}
+            "hold": None, "topups": 0, "log": []}
 
 
 def _next_tier(t):
@@ -60,6 +61,8 @@ def step(ctx, code, fingerprint=None, promotion_genka_ok=True, provider_kind=Non
         c["state"], c["hold"] = "HOLD", "ROUTER_UNKNOWN_STATE"
         return c
     if st == "HOLD":
+        if c.get("hold") not in HOLD_REASONS:
+            c["hold"] = "ROUTER_UNKNOWN_STATE"                # SIEVE P1: a HOLD always carries a registered reason
         return c                                              # sticky: no auto-resume, original reason kept
     if st in ("REPAIR", "PROMOTE", "ACCEPTED"):
         return _hold(c, "ROUTER_UNKNOWN_STATE")                # these states accept no verdict code (dispatch is a driver action)
@@ -148,6 +151,6 @@ def resume(ctx, approval):
 def topup_clear(ctx, precheck_ok):
     """Only a host-side budget top-up that makes the pre-dispatch check pass clears a GENKA hold; the task re-enters at DISPATCHED."""
     c = copy.deepcopy(ctx)
-    if c.get("state") == "HOLD" and c["hold"] in GENKA_CODES and precheck_ok is True:
-        c["state"], c["hold"] = "DISPATCHED", None
+    if c.get("state") == "HOLD" and c["hold"] in GENKA_CODES and precheck_ok is True and c.get("topups", 0) < TOPUP_MAX:
+        c["state"], c["hold"], c["topups"] = "DISPATCHED", None, c.get("topups", 0) + 1
     return c

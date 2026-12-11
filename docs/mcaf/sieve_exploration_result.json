@@ -1,0 +1,19 @@
+{
+  "reachable_states": 1980569,
+  "edges_explored": 168348365,
+  "events_per_state": 85,
+  "longest_path_edges": 46,
+  "abstract_states_reached": ["ACCEPTED","DISPATCHED","GATED","HOLD:AWAIT_HITL_IRREVERSIBLE","HOLD:BAD_VALUE","HOLD:BLOCKED_NO_RETRY","HOLD:CLASSIFIER_ERROR","HOLD:CONFIRMATION_CAP_EXCEEDED","HOLD:DUPLICATE_KEY","HOLD:EMPTY_RISK_SET","HOLD:HARNESS_FAULT","HOLD:HOLD_BB_EXHAUSTED","HOLD:HOLD_GENKA_ARITHMETIC_ERROR","HOLD:HOLD_GENKA_BUDGET_EXCEEDED","HOLD:HOLD_GENKA_CONTEXT_LIMIT","HOLD:HOLD_GENKA_PROMOTION_DENIED","HOLD:HOLD_GENKA_RATE_UNPINNED","HOLD:HOLD_GENKA_SETTLEMENT_OVERRUN","HOLD:HOLD_PROMOTE_EXHAUSTED","HOLD:HOLD_SOLO_TOO_EARLY","HOLD:MISSING_KEY","HOLD:MODE_FETCH_DENIED","HOLD:MODE_SELECTION_NOT_HUMAN","HOLD:MODE_T11_DELETE_INTENT","HOLD:MODE_T1_HAZARD_H3","HOLD:MODE_T2_IRREV_EXTERNAL","HOLD:MODE_T3_IRREV_SCOPE","HOLD:MODE_T4_EGRESS","HOLD:MODE_T5_AUTHORITY","HOLD:MODE_T7_AMBIGUITY_UNRESOLVED","HOLD:MODE_T8_UNMAPPED_FIELD","HOLD:MODE_UNMAPPED_TRANSITION","HOLD:NON_BOOL_VALUE","HOLD:PROMOTE_BLOCKED","HOLD:PROVIDER_CAP_EXCEEDED","HOLD:PROVIDER_HARD_ERROR","HOLD:PROVIDER_RETRY_EXHAUSTED","HOLD:PROVIDER_UNKNOWN_KIND","HOLD:RETRY_CAP_EXCEEDED","HOLD:ROUTER_UNKNOWN_STATE","HOLD:SOLO_KEY_REUSE","HOLD:TRIPWIRE_TRIPPED","HOLD:UNKNOWN_CODE","HOLD:UNKNOWN_KEY","PROMOTE","REPAIR"],
+  "hold_reasons_reached": 41,
+  "hold_reasons_unreached": ["BLINDING_HOLD_WITH_REASON","BUILD_FAILED","PASS","PROVIDER_ERROR","REPAIR_BUDGET_EXHAUSTED","STATIC_AUDIT_FAILED","TASK_ASSERTION_FAILED"],
+  "accepted_edges": {"irreversible:resume(approval_ok)":15613,"irreversible:resume(bool_true)":15613,"reversible:verdict(PASS,-,genka_ok=true,-,larger=false)":16157},
+  "unbound_bool_accepts": 15613,
+  "P1_totality_closed_vocab": {"violations":0,"examples":[]},
+  "P2_router_mode_holds_absorbing": {"violations":0,"examples":[]},
+  "P3_hold_stickiness_and_exit_authority": {"violations":0,"examples":[]},
+  "P4_monotone_edges": {"violations":0,"examples":[]},
+  "P4_cycles": {"violations":0,"examples":[]},
+  "P4_nonhold_self_loops": {"violations":0,"examples":[]},
+  "P5_irreversible_short_circuit": {"violations":0,"examples":[]},
+  "P6_nonterminal_sinks": {"violations":0,"examples":[]}
+}

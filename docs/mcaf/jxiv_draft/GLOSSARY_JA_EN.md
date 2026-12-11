@@ -88,3 +88,6 @@ AI-use disclosure / AI利用の開示: この用語集と原稿は AI (Claude) �
 | N=3 / N=1 | N=3 / N=1 | N=3: T3/T4 (3課題 x 3反復 = 腕あたり9試行)。N=1: T2候補 A/B (腕あたり3試行)。温度0のため反復は独立な乱数種ではない。 / N=3: T3/T4 (3 tasks x 3 repetitions = 9 trials per arm); N=1: T2 candidates A/B (3 trials per arm). At temperature 0 repetitions are not independent random seeds. |
 | redact-before-hash 台帳 | redact-before-hash ledger | 秘匿化してからハッシュ連鎖に追記する台帳 (`py-ablation-v0`)。 / Ledger that redacts before it hashes into the chain. |
 | 再生 (replay) | offline replay | 記録済み試行をルーターに通す、API呼び出しゼロの再現。 / Zero-API-call replay of recorded trials through the router. |
+| SIEVE 状態空間監査 | SIEVE state-space audit | 遷移表エクスポートと到達可能文脈の網羅探索で P1〜P6 を検査する監査。 / Audit of properties P1..P6 over the exported transition table and an exhaustive exploration of reachable contexts. |
+| P1〜P6 | P1..P6 | P1 全域性・閉語彙 / totality and closed vocabulary; P2 NO_EXIT 吸収 / NO_EXIT absorption; P3 HOLD 粘着 / HOLD stickiness; P4 昇格非循環・有界再試行 / acyclic promotion and bounded retries; P5 不可逆ゲート支配 / irreversible-gate dominance; P6 到達可能性・デッドロック / reachability and deadlock. |
+| TOPUP_MAX | TOPUP_MAX | タスクあたりホスト補充による再入の上限 (3)。 / Per-task cap (3) on host top-up re-entries. |
