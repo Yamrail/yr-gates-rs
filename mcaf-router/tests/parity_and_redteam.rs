@@ -1,5 +1,6 @@
 //! Parity (Rust vs the Python reference, via golden vectors from harness/mcaf_sim/gen_golden.py), exhaustive transition matrices,
 //! and DEF-01..DEF-08 regression tests. Every test returns Result so there is no unwrap/expect/panic anywhere in this crate.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented)]
 
 use mcaf_router::hitl::{self, Approval, Verifier};
 use mcaf_router::mode::{self, Authorized, Mode};
@@ -697,7 +698,7 @@ fn def03_def04_grants_are_bound_and_total() -> T {
     let (t, q) = t1();
     let pk = with(with(base(), "egress", Value::Bool(true)), "intent", s("WRITE"));
     let pk = with(pk, "target_authority", s("LOCAL_WORKTREE"));
-    let mut m = Mode::new();
+    let mut m = Mode::new_legacy_unbound();
     let l = m.evaluate(&pk, &t, &q);
     check(l.contains("trigger=T4"), l.clone())?;
     eq(m.grant_exit(&s("T9999"), &s("SIGNOFF_IRREV"), &Authorized::Bool(true), &t, &q, &pk, None), false, "DEF-04 unknown trigger")?;
@@ -710,7 +711,7 @@ fn def03_def04_grants_are_bound_and_total() -> T {
     check(!m.has_grant(), "grant spent by the mismatch")?;
     eq(m.evaluate(&pk, &t, &q), l.clone(), "REFUSE persists after a spent grant")?;
     // exact repeat unlocks exactly once
-    let mut m = Mode::new();
+    let mut m = Mode::new_legacy_unbound();
     m.evaluate(&pk, &t, &q);
     check(m.grant_exit(&s("T4"), &s("SIGNOFF_IRREV"), &Authorized::Bool(true), &t, &q, &pk, None), "grant")?;
     eq(m.evaluate(&pk, &t, &q), "ACCOMPANY".to_string(), "the granted action only")?;
@@ -861,4 +862,87 @@ fn sieve_p4_topups_are_bounded() -> T {
     c.state = "GATED".into();
     c = router::step(&c, Some("HOLD_GENKA_BUDGET_EXCEEDED"), None, true, None, false);
     eq(router::topup_clear(&c, true).state.as_str(), "HOLD", "a further top-up cannot loop the task forever")
+}
+
+// =====================================================================  FALSIFICATION 8358488 follow-ups
+#[test]
+fn fals01_topup_only_cures_budget_shortfalls() -> T {
+    for code in router::GENKA_CODES {
+        let mut c = router::new_ctx("T3", false, None, None, None, None).ok_or("ctx")?;
+        c.state = "GATED".into();
+        let h = router::step(&c, Some(code), None, true, None, false);
+        let cleared = router::topup_clear(&h, true).state == "DISPATCHED";
+        eq(cleared, router::TOPUP_CLEARABLE.contains(&code), code)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn fals02_corrupt_topups_fail_closed() -> T {
+    let mut c = router::new_ctx("T3", false, None, None, None, None).ok_or("ctx")?;
+    c.state = "HOLD".into();
+    c.hold = Some("HOLD_GENKA_BUDGET_EXCEEDED".into());
+    c.topups = -10;
+    let o = router::topup_clear(&c, true);
+    eq((o.state.as_str(), o.hold.as_deref()), ("HOLD", Some("ROUTER_UNKNOWN_STATE")), "negative counter never clears")?;
+    let mut live = router::new_ctx("T3", false, None, None, None, None).ok_or("ctx")?;
+    live.state = "GATED".into();
+    live.topups = -1;
+    eq(router::step(&live, Some("PASS"), None, true, None, false).hold.as_deref(), Some("ROUTER_UNKNOWN_STATE"), "corrupt counter on a live ctx holds")
+}
+
+#[test]
+fn fals03_settle_rejects_every_non_u64_reserve() -> T {
+    let models = map(vec![("m", map(vec![("in_micro_usd_per_mtok", i(90_000)), ("out_micro_usd_per_mtok", i(360_000)), ("ctx_tokens", i(131_072)), ("max_tokens_cap", i(24_000))]))]);
+    let g = genka::Genka::new(models.clone(), &genka::table_sha256(&models), i(1000));
+    let usage = map(vec![("prompt_tokens", i(10)), ("completion_tokens", i(10))]);
+    for r in [s("5000"), Value::Null, lst(vec![i(1)]), Value::Float(f64::NAN), Value::Float(1.5), Value::Bool(true), Value::Bool(false), i(-1), i(1i128 << 70)] {
+        let (_, flags) = g.settle(&r, &usage, "m");
+        check(flags.contains(&genka::ARITH), format!("reserve {r:?} must raise {}", genka::ARITH))?;
+    }
+    let (a, f) = g.settle(&Value::Null, &Value::Null, "m");
+    eq((a, f), (Value::Null, vec![genka::ARITH, "usage_missing"]), "nothing usable: reserve kept, both flags")
+}
+
+#[test]
+fn fv01_production_entry_points_require_the_transition_hash() -> T {
+    let pc = router::new_production_ctx("T3", true, None, Some("T-1".into()), Some(1), None).ok_or("ctx")?;
+    eq((pc.state.as_str(), pc.hold.as_deref()), ("HOLD", Some("MISSING_TRANSITION_HASH")), "born held")?;
+    eq(router::step(&pc, Some("PASS"), None, true, None, false).hold.as_deref(), Some("MISSING_TRANSITION_HASH"), "sticky")?;
+    eq(router::resume(&pc, &Approver::Bool(true)).state.as_str(), "HOLD", "True does not clear it")?;
+    let bad = router::new_production_ctx("T3", true, None, None, None, Some("NONE".into())).ok_or("ctx")?;
+    eq(bad.hold.as_deref(), Some("MISSING_TRANSITION_HASH"), "'NONE' is not a hash")?;
+    let ok = router::new_production_ctx("T3", true, None, Some("T-1".into()), Some(1), Some(D.into())).ok_or("ctx")?;
+    eq(ok.state.as_str(), "DISPATCHED", "bound irreversible ctx is a normal ctx")?;
+    check(router::new_production_ctx("T3", false, None, None, None, None).map(|c| c.state == "DISPATCHED").unwrap_or(false), "reversible ctx needs no hash")?;
+    let clock = Rc::new(Cell::new(1000));
+    let mut v = verifier(&clock)?;
+    let t = tok("alice", "IRREVERSIBLE_OPERATION", 1000, &["T-1", "1", D])?;
+    let tb = tok("bob", "IRREVERSIBLE_OPERATION", 1000, &["T-1", "1", D])?;
+    let a = v.approve_two_person(&t, &s("alice"), &tb, &s("bob"), &s("T-1"), &i(1), &s(D)).ok_or("approval")?;
+    let mut g = ok.clone();
+    g.state = "GATED".into();
+    let held = router::step(&g, Some("PASS"), None, true, None, false);
+    eq(router::resume_verified(&held, &a).state.as_str(), "ACCEPTED", "matching approval")?;
+    let mut unbound = router::new_ctx("T3", true, None, None, None, None).ok_or("ctx")?;
+    unbound.state = "GATED".into();
+    let uh = router::step(&unbound, Some("PASS"), None, true, None, false);
+    eq(router::resume_verified(&uh, &a).hold.as_deref(), Some("MISSING_TRANSITION_HASH"), "legacy unbound ctx cannot use the verified entry point")
+}
+
+#[test]
+fn fv01_mode_default_refuses_unbound_irreversible_exit() -> T {
+    let (t, q) = t1();
+    let pk = with(base(), "egress", Value::Bool(true));
+    let mut m = Mode::new();
+    m.evaluate(&pk, &t, &q);
+    eq(m.grant_exit(&s("T4"), &s("SIGNOFF_IRREV"), &Authorized::Bool(true), &t, &q, &pk, None), false, "default Mode refuses an unbound IRREV exit")?;
+    let clock = Rc::new(Cell::new(1000));
+    let mut v = verifier(&clock)?;
+    let a = v.approve_two_person(&tok("alice", "IRREVERSIBLE_OPERATION", 1000, &["T-1", "1", D])?, &s("alice"), &tok("bob", "IRREVERSIBLE_OPERATION", 1000, &["T-1", "1", D])?, &s("bob"), &t, &q, &s(D)).ok_or("approval")?;
+    eq(m.grant_exit_verified(&s("T4"), &s("SIGNOFF_IRREV"), &a, &t, &q, &pk, &Value::Null), false, "no hash, no exit")?;
+    check(m.grant_exit_verified(&s("T4"), &s("SIGNOFF_IRREV"), &a, &t, &q, &pk, &s(D)), "bound approval opens exactly this exit")?;
+    let mut legacy = Mode::new_legacy_unbound();
+    legacy.evaluate(&pk, &t, &q);
+    check(legacy.grant_exit(&s("T4"), &s("SIGNOFF_IRREV"), &Authorized::Bool(true), &t, &q, &pk, None), "legacy unit-level path still exists, isolated")
 }

@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPORT = ROOT / "docs" / "mcaf" / "MCAF_TRANSITION_EXPORT_FOR_SIEVE.yaml"
 STATES = ["DISPATCHED", "GATED", "REPAIR", "PROMOTE", "ACCEPTED", "HOLD"]
 TIERS = ["T2", "T3", "T4"]
+CLEARABLE = {"HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED"}   # FALS-01: only budget shortfalls are cured by a host top-up
 GENKA = {"HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED", "HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_ARITHMETIC_ERROR", "HOLD_GENKA_CONTEXT_LIMIT", "HOLD_GENKA_SETTLEMENT_OVERRUN"}
 NO_EXIT = {"T1", "T8", "T9", "T10"}
 CELL = re.compile(r"^(?:(DISPATCHED|GATED|REPAIR|PROMOTE|ACCEPTED)@(T[234])|HOLD:([A-Z0-9_]+))$")
@@ -104,7 +105,7 @@ def main():
             elif o != f"HOLD:{reason}":
                 V["P3"].append(f"resume rewrote hold {reason} -> {o}")
     for reason, n, t, f in topup:
-        want_t = "DISPATCHED@T3" if (reason in GENKA and n < 3) else f"HOLD:{reason}"
+        want_t = "DISPATCHED@T3" if (reason in CLEARABLE and n < 3) else f"HOLD:{reason}"
         if t != want_t or f != f"HOLD:{reason}":
             V["P3"].append(f"topup {reason} topups={n}: true->{t} false->{f}")
     if ex["P3_hold_stickiness_and_exit_authority"]["violations"]:
@@ -152,9 +153,18 @@ def main():
             V["P5"].append(f"irreversible PASS does not wait for a human: {tier} {v}")
         if cl != "irreversible" and st == "GATED" and k.startswith("PASS/") and cl in ("fresh", "tier_budget_last") and not v.startswith("ACCEPTED@"):
             V["P5"].append(f"reversible PASS not accepted ({cl}): {v}")
+    for t, m in modex.items():
+        for g in m["grants"]:
+            if "/SIGNOFF_IRREV/" in g and "bound=false" in g:
+                V["P5"].append(f"default Mode accepts an unbound SIGNOFF_IRREV exit: {t} {g}")
+    if ex.get("verified_entry_unbound_accepts", 1) != 0:
+        V["P5"].append(f"resume_verified released an unbound context {ex.get('verified_entry_unbound_accepts')} times")
+    if "HOLD:MISSING_TRANSITION_HASH" not in ex["abstract_states_reached"]:
+        V["P5"].append("production builder never produced HOLD(MISSING_TRANSITION_HASH)")
     if ex["P5_irreversible_short_circuit"]["violations"]:
         V["P5"] += ex["P5_irreversible_short_circuit"]["examples"] or ["short circuit"]
-    notes["unbound_bool_accepts"] = ex["unbound_bool_accepts"]
+    notes["legacy_unbound_bool_accepts_router_resume"] = ex["unbound_bool_accepts"]
+    notes["verified_entry_unbound_accepts"] = ex.get("verified_entry_unbound_accepts")
 
     # ---- P6 reachability / deadlocks
     if ex["P6_nonterminal_sinks"]["violations"]:

@@ -19,6 +19,10 @@ _PID = re.compile(r"\bpid=\d+", re.A)
 _ATT = re.compile(r"\battempt\s+\d+/\d+", re.I | re.A)
 
 
+# Unicode White_Space (what Rust str::trim removes). Python str.strip() would also remove \x1c-\x1f, which Rust keeps.
+_WS = " \t\n\x0b\x0c\r\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+
 def _abs_sub(m):
     segs = [x for x in re.split(r"[\\/]+", m.group(0)) if x and not re.fullmatch(r"[A-Za-z]:", x)]
     return "<ABS>/" + "/".join(segs[-2:])
@@ -44,7 +48,7 @@ def normalize(body):
     s = _HEX.sub("<HEX>", s)
     s = _PID.sub("pid=<PID>", s)                                       # F12
     s = _ATT.sub("attempt <N>/<M>", s)
-    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.split("\n")]   # F13
+    lines = [re.sub(r"[ \t]+", " ", ln).strip(_WS) for ln in s.split("\n")]   # F13 (strip set = Unicode White_Space, exactly Rust char::is_whitespace: \x1c-\x1f are NOT stripped)
     lines = [ln for ln in lines if ln]
     return "\n".join(lines[:12])                                       # F14
 

@@ -108,6 +108,23 @@ impl Genka {
     /// -> (actual, flags). Missing/non-integer usage settles at the reserve (fail closed); usage above the reserve is an overrun.
     pub fn settle(&self, reserved: &Value, usage: &Value, model_id: &str) -> (Value, Vec<&'static str>) {
         let missing = || (reserved.clone(), vec!["usage_missing"]);
+        if as_u64(reserved).is_err() {
+            // FALS-03: a reserve that is not a u64 integer (string, null, list, float/NaN, bool, negative) fails closed
+            let calc = || -> Result<u64, GenkaArith> {
+                let m = self.per_model.get(model_id).ok_or(GenkaArith)?;
+                let (p, q) = match (usage.get("prompt_tokens"), usage.get("completion_tokens")) {
+                    (Some(p @ Value::Int(_)), Some(q @ Value::Int(_))) if matches!(usage, Value::Map(_)) => (p, q),
+                    _ => return Err(GenkaArith),
+                };
+                let a = cost_micro_usd(p, m.get("in_micro_usd_per_mtok").ok_or(GenkaArith)?)?;
+                let b = cost_micro_usd(q, m.get("out_micro_usd_per_mtok").ok_or(GenkaArith)?)?;
+                u64_of(u128::from(a) + u128::from(b))
+            };
+            return match calc() {
+                Ok(a) => (Value::Int(i128::from(a)), vec![ARITH]),
+                Err(_) => (reserved.clone(), vec![ARITH, "usage_missing"]),
+            };
+        }
         let m = match self.per_model.get(model_id) {
             Some(m) => m,
             None => return missing(),

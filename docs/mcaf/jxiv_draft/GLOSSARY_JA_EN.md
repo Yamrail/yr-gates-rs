@@ -30,6 +30,10 @@ AI-use disclosure / AI利用の開示: この用語集と原稿は AI (Claude) �
 | 最悪ケース原価 | worst-case cost | 入力コスト + max_tokens の出力コスト。ディスパッチ前に予約する。 / prompt cost + max_tokens output cost, reserved before dispatch. |
 | 固定レート表 | pinned rate table | 正準 JSON の SHA-256 で固定された料金表。不一致は `HOLD_GENKA_RATE_UNPINNED`。 / Rate table pinned by the SHA-256 of its canonical JSON; mismatch is `HOLD_GENKA_RATE_UNPINNED`. |
 | 精算 (settle) | settlement | 実使用量で予約を精算。使用量欠落は予約額で精算し `usage_missing`、予約超過は `HOLD_GENKA_SETTLEMENT_OVERRUN`。 / Settle at actual usage; missing usage settles at the reserve; actual above reserve is an overrun. |
+| 補充 (top-up) | host top-up | ホストによる予算補充。解除できるのは予算不足 (`HOLD_GENKA_BUDGET_EXCEEDED`, `HOLD_GENKA_PROMOTION_DENIED`) のみ、回数上限 3、負の回数は破損状態。 / Host budget top-up; cures only budget shortfalls, capped at 3, a negative counter is corrupt state. |
+| 本番入口 | production entry points | `new_production_ctx`, `resume_verified`, `grant_exit_verified`。遷移ハッシュと束縛された承認が必須で、欠落は `HOLD(MISSING_TRANSITION_HASH)`。束縛のないリテラル `True` はレガシー単体テスト互換に限る。 / Require a transition hash and a bound approval; absence is `HOLD(MISSING_TRANSITION_HASH)`. The unbound literal `True` is legacy unit-test compatibility only. |
+| 事後学習なしの制御 | post-training-free control | SFT/RLHF/DPO を要さず、モデル外の決定論的制御プレーンで安全を強制すること。 / Enforcing safety in a deterministic control plane outside the model, with no SFT/RLHF/DPO. |
+| 完全閉域対応 | air-gapped deployment | 全層をオンプレミスまたは閉域網で運用し、外部 API にデータを送らないこと (データ主権)。 / Running every tier on premises or in a closed network with no data sent to external APIs (data sovereignty). |
 | 補充 (トップアップ) | host top-up | GENKA 保留を解除できる唯一の手段 (ホスト側の予算補充)。人間の承認では解除できない。 / The only way to clear a GENKA hold; human sign-off never does. |
 
 ## 3. 承認 / Sign-off (HITL)

@@ -225,6 +225,7 @@ pub struct Mode {
     grant: Option<Grant>,
     task_line: Option<String>,
     active_trigger: Option<String>,
+    legacy_unbound: bool,
 }
 
 impl Default for Mode {
@@ -235,7 +236,19 @@ impl Default for Mode {
 
 impl Mode {
     pub fn new() -> Mode {
-        Mode { refuse: false, grant: None, task_line: None, active_trigger: None }
+        Mode { refuse: false, grant: None, task_line: None, active_trigger: None, legacy_unbound: false }
+    }
+    /// Unit-level compatibility only: re-enables the path where an unbound `SIGNOFF_IRREV` exit accepts the literal `true`.
+    pub fn new_legacy_unbound() -> Mode {
+        Mode { legacy_unbound: true, ..Mode::new() }
+    }
+    /// FV-01 production entry point: `SIGNOFF_*` exits only; a `hitl::Approval` and a `to_sha256` are both mandatory.
+    #[allow(clippy::too_many_arguments)]
+    pub fn grant_exit_verified(&mut self, trigger: &Value, exit_kind: &Value, approval: &Approval, task: &Value, seq: &Value, pairs: &[(String, Value)], to_sha256: &Value) -> bool {
+        if matches!(to_sha256, Value::Null) || !matches!(exit_kind.as_str(), Some("SIGNOFF_CASE") | Some("SIGNOFF_IRREV")) {
+            return false;
+        }
+        self.grant_exit(trigger, exit_kind, &Authorized::Approval(approval), task, seq, pairs, Some(to_sha256))
     }
     pub fn is_refuse(&self) -> bool {
         self.refuse
@@ -315,6 +328,9 @@ impl Mode {
             return false;
         }
         let kind = row.2;
+        if kind == "SIGNOFF_IRREV" && !self.legacy_unbound && matches!(to_sha256, None | Some(Value::Null)) {
+            return false; // FV-01: an irreversible exit must name the transition
+        }
         let ok = match (to_sha256, exit_scope(kind)) {
             (Some(to), Some(scope)) if !matches!(to, Value::Null) => match authorized {
                 Authorized::Approval(a) => a.scope() == scope && a.binds(task, seq, to),

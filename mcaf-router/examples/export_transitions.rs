@@ -1,5 +1,6 @@
 //! Deterministic export of the router's total transition table (and the mode trigger table) as YAML, for SIEVE state-space hole probing.
 //! `cargo run --example export_transitions --manifest-path mcaf-router/Cargo.toml > docs/mcaf/MCAF_TRANSITION_EXPORT_FOR_SIEVE.yaml`
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented)]
 use mcaf_router::hitl::{self, Approval, Verifier};
 use mcaf_router::mode::{self, Authorized, Mode};
 use mcaf_router::router::{self, Approver, Ctx};

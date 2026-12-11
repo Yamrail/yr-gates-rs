@@ -1,6 +1,7 @@
 //! Exhaustive concrete state-space exploration of the router for the SIEVE audit (properties P1, P3, P4, P5, P6 and the router half of P2).
 //! Breadth-first over every reachable `Ctx` from every start, applying every event class; prints one JSON document.
 //! `cargo run --release --example sieve_explore --manifest-path mcaf-router/Cargo.toml`
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented)]
 use mcaf_router::hitl::{self, Approval, Verifier};
 use mcaf_router::router::{self, Approver, Ctx};
 use mcaf_router::value::Value;
@@ -33,6 +34,7 @@ enum Ev {
     Verdict { code: Option<&'static str>, fp: Option<&'static str>, genka_ok: bool, kind: Option<&'static str>, larger: bool },
     Redispatch,
     Resume(&'static str),
+    ResumeV(&'static str),
     Topup(bool),
 }
 
@@ -41,6 +43,7 @@ fn label(e: &Ev) -> String {
         Ev::Verdict { code, fp, genka_ok, kind, larger } => format!("verdict({},{},genka_ok={genka_ok},{},larger={larger})", code.unwrap_or("None"), fp.unwrap_or("-"), kind.unwrap_or("-")),
         Ev::Redispatch => "redispatch".into(),
         Ev::Resume(k) => format!("resume({k})"),
+        Ev::ResumeV(k) => format!("resume_verified({k})"),
         Ev::Topup(p) => format!("topup_clear({p})"),
     }
 }
@@ -49,6 +52,9 @@ fn events() -> Vec<Ev> {
     let mut out = vec![Ev::Redispatch, Ev::Topup(true), Ev::Topup(false)];
     for k in ["bool_true", "bool_false", "other", "approval_ok", "approval_wrong_seq", "approval_wrong_to", "approval_case_scope"] {
         out.push(Ev::Resume(k));
+    }
+    for k in ["approval_ok", "approval_wrong_seq", "approval_wrong_to", "approval_case_scope"] {
+        out.push(Ev::ResumeV(k));
     }
     let mut codes: Vec<&'static str> = router::all_codes();
     codes.push("BOGUS");
@@ -86,6 +92,10 @@ fn apply(c: &Ctx, e: &Ev, ap: &HashMap<&'static str, Approval>) -> Ctx {
             n
         }
         Ev::Topup(p) => router::topup_clear(c, *p),
+        Ev::ResumeV(k) => match ap.get(k) {
+            Some(a) => router::resume_verified(c, a),
+            None => c.clone(),
+        },
         Ev::Resume(k) => match *k {
             "bool_true" => router::resume(c, &Approver::Bool(true)),
             "bool_false" => router::resume(c, &Approver::Bool(false)),
@@ -143,20 +153,30 @@ fn main() {
         (Viol::default(), Viol::default(), Viol::default(), Viol::default(), Viol::default(), Viol::default(), Viol::default(), Viol::default());
     let mut accepted_by: BTreeMap<String, u64> = BTreeMap::new();
     let mut unbound_bool_accepts = 0u64;
+    let mut verified_unbound_accepts = 0u64;
     let mut starts: Vec<Ctx> = Vec::new();
-    for tier in router::TIERS {
-        for irrev in [false, true] {
-            for bound in [false, true] {
-                // reachable-by-promotion tiers need no separate irreversible/bound starts: T2 covers them; T4 is also started directly (its budget differs)
-                if (tier == "T3") || (tier == "T4" && (irrev || bound)) || (!irrev && bound) {
-                    continue;
-                }
-                let (task, seq, to) = if bound { (Some("T-1".to_string()), Some(1), Some(D.to_string())) } else { (None, None, None) };
-                if let Some(c) = router::new_ctx(tier, irrev, None, task, seq, to) {
-                    starts.push(c);
-                }
-            }
+    // start set (SIEVE round 2): T2 plain / irreversible / bound; DIRECT T3 (promos 0, global_left 8); DIRECT triage T4 (reversible, irreversible, bound) with global_left 8 and 7
+    let mut mk = |tier: &str, irrev: bool, bound: bool, global_left: i64| {
+        let (task, seq, to) = if bound { (Some("T-1".to_string()), Some(1), Some(D.to_string())) } else { (None, None, None) };
+        if let Some(mut c) = router::new_ctx(tier, irrev, None, task, seq, to) {
+            c.global_left = global_left;
+            starts.push(c);
         }
+    };
+    for (irrev, bound) in [(false, false), (true, false), (true, true)] {
+        mk("T2", irrev, bound, 8);
+    }
+    for (irrev, bound) in [(false, false), (true, true)] {
+        mk("T3", irrev, bound, 8);
+    }
+    for (irrev, bound) in [(false, false), (true, false), (true, true)] {
+        for g in [8, 7] {
+            mk("T4", irrev, bound, g);
+        }
+    }
+    // production builder: an irreversible context without a transition hash is born HOLD(MISSING_TRANSITION_HASH)
+    if let Some(c) = router::new_production_ctx("T3", true, None, None, None, None) {
+        starts.push(c);
     }
     // host-supplied breaker state: the successor tier's breaker may already be open when the task starts (the only way PROMOTE_BLOCKED by breaker is reachable)
     let mut br: BTreeMap<String, String> = router::TIERS.iter().map(|t| (t.to_string(), "closed".to_string())).collect();
@@ -221,8 +241,8 @@ fn main() {
             if c.state == "HOLD" && n.state != "HOLD" {
                 let reason = c.hold.clone().unwrap_or_default();
                 let genka = router::GENKA_CODES.contains(&reason.as_str());
-                let ok_resume = reason == "AWAIT_HITL_IRREVERSIBLE" && n.state == "ACCEPTED" && matches!(e, Ev::Resume(k) if *k == "approval_ok" || (*k == "bool_true" && c.to_sha256.is_none()));
-                let ok_topup = genka && n.state == "DISPATCHED" && matches!(e, Ev::Topup(true)) && c.topups < router::TOPUP_MAX;
+                let ok_resume = reason == "AWAIT_HITL_IRREVERSIBLE" && n.state == "ACCEPTED" && (matches!(e, Ev::Resume(k) if *k == "approval_ok" || (*k == "bool_true" && c.to_sha256.is_none())) || (matches!(e, Ev::ResumeV(k) if *k == "approval_ok") && c.to_sha256.is_some()));
+                let ok_topup = router::TOPUP_CLEARABLE.contains(&reason.as_str()) && genka && n.state == "DISPATCHED" && matches!(e, Ev::Topup(true)) && c.topups < router::TOPUP_MAX;
                 if !(ok_resume || ok_topup) {
                     p3.add(|| format!("{lab}: {} -> {}", key(&c), key(&n)));
                 }
@@ -232,21 +252,26 @@ fn main() {
                 if ok_resume && c.to_sha256.is_none() {
                     unbound_bool_accepts += 1;
                 }
+                if matches!(e, Ev::ResumeV(_)) && c.to_sha256.is_none() {
+                    verified_unbound_accepts += 1;
+                }
             }
-            if c.state == "HOLD" && n.state == "HOLD" && n.hold != c.hold {
+            // FV-01: the verified entry point may refine AWAIT_HITL_IRREVERSIBLE into MISSING_TRANSITION_HASH on an unbound context (HOLD stays HOLD, stricter reason)
+            let refined = matches!(e, Ev::ResumeV(_)) && c.hold.as_deref() == Some("AWAIT_HITL_IRREVERSIBLE") && n.hold.as_deref() == Some("MISSING_TRANSITION_HASH") && c.to_sha256.is_none();
+            if c.state == "HOLD" && n.state == "HOLD" && n.hold != c.hold && !refined {
                 p3.add(|| format!("hold reason rewritten {lab}: {:?} -> {:?}", c.hold, n.hold));
             }
             // P5: irreversible work reaches ACCEPTED only through AWAIT_HITL via resume
             if n.state == "ACCEPTED" && c.state != "ACCEPTED" {
                 *accepted_by.entry(format!("{}:{}", if c.irreversible { "irreversible" } else { "reversible" }, lab)).or_insert(0) += 1;
                 if c.irreversible {
-                    let via_await = c.state == "HOLD" && c.hold.as_deref() == Some("AWAIT_HITL_IRREVERSIBLE") && matches!(e, Ev::Resume(_));
+                    let via_await = c.state == "HOLD" && c.hold.as_deref() == Some("AWAIT_HITL_IRREVERSIBLE") && matches!(e, Ev::Resume(_) | Ev::ResumeV(_));
                     if !via_await {
                         p5_short.add(|| format!("irreversible ACCEPTED via {lab} from {}", key(&c)));
                     }
                 }
             }
-            if n.state == "ACCEPTED" && c.state != "ACCEPTED" && c.irreversible && c.to_sha256.is_some() && !matches!(e, Ev::Resume("approval_ok")) {
+            if n.state == "ACCEPTED" && c.state != "ACCEPTED" && c.irreversible && c.to_sha256.is_some() && !matches!(e, Ev::Resume("approval_ok") | Ev::ResumeV("approval_ok")) {
                 p5_short.add(|| format!("bound irreversible ACCEPTED without a matching approval: {lab}"));
             }
             let k = key(&n);
@@ -262,7 +287,7 @@ fn main() {
                 }
             };
             if v == u {
-                if !(c.state == "HOLD" || (c.state == "ACCEPTED" && false)) && !matches!(e, Ev::Topup(_) | Ev::Resume(_) | Ev::Redispatch) {
+                if !(c.state == "HOLD" || (c.state == "ACCEPTED" && false)) && !matches!(e, Ev::Topup(_) | Ev::Resume(_) | Ev::ResumeV(_) | Ev::Redispatch) {
                     p4_selfloop.add(|| format!("non-HOLD self loop {lab} at {}", key(&c)));
                 }
             } else {
@@ -317,6 +342,7 @@ fn main() {
     println!("  \"hold_reasons_unreached\": [{}],", unreachable.iter().map(|s| j(s)).collect::<Vec<_>>().join(","));
     println!("  \"accepted_edges\": {{{}}},", acc.join(","));
     println!("  \"unbound_bool_accepts\": {unbound_bool_accepts},");
+    println!("  \"verified_entry_unbound_accepts\": {verified_unbound_accepts},");
     println!("  \"P1_totality_closed_vocab\": {},", p1.json());
     println!("  \"P2_router_mode_holds_absorbing\": {},", p2.json());
     println!("  \"P3_hold_stickiness_and_exit_authority\": {},", p3.json());

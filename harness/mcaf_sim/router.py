@@ -18,12 +18,22 @@ BUDGET_CODE = "REPAIR_BUDGET_EXHAUSTED"
 CODES = STREAK_CODES + TERMINAL_HOLD + EXCLUDED + (BUDGET_CODE, "PASS")
 STATES = ("DISPATCHED", "GATED", "REPAIR", "PROMOTE", "ACCEPTED", "HOLD")
 HOLD_REASONS = frozenset(CODES) | {"HOLD_BB_EXHAUSTED", "HOLD_PROMOTE_EXHAUSTED", "PROMOTE_BLOCKED", "AWAIT_HITL_IRREVERSIBLE", "ROUTER_UNKNOWN_STATE", "PROVIDER_HARD_ERROR",
-                                    "PROVIDER_RETRY_EXHAUSTED", "PROVIDER_CAP_EXCEEDED", "PROVIDER_UNKNOWN_KIND"}
+                                    "PROVIDER_RETRY_EXHAUSTED", "PROVIDER_CAP_EXCEEDED", "PROVIDER_UNKNOWN_KIND", "MISSING_TRANSITION_HASH"}
 TIERS = ("T2", "T3", "T4")
 BUDGETS = {"T2": 2, "T3": 2, "T4": 4}
 GLOBAL_CAP, PROMOS_MAX, N_PROMOTE = 8, 2, 2
-TOPUP_MAX = 3      # SIEVE P4: host top-ups that re-enter DISPATCHED per task; a 4th GENKA hold stays a hold (no unbounded HOLD<->DISPATCHED loop)
+TOPUP_MAX = 3
+TOPUP_CLEARABLE = ("HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED")   # FALS-01: only budget shortfalls are cured by money; rate/arith/context/overrun faults are not
+_ = 0      # SIEVE P4: host top-ups that re-enter DISPATCHED per task; a 4th GENKA hold stays a hold (no unbounded HOLD<->DISPATCHED loop)
 CTX = {"T2": 32_768, "T3": 131_072, "T4": 262_144}      # GAP: spec gives no ctx table; illustrative, used only for the 413 rule
+
+
+def new_production_ctx(tier="T3", irreversible=False, breakers=None, task=None, seq=None, to_sha256=None):
+    """FV-01: production context builder. An irreversible transition MUST carry a 64-hex to_sha256; otherwise the context is born HOLD(MISSING_TRANSITION_HASH)."""
+    c = new_ctx(tier, irreversible, breakers, task, seq, to_sha256)
+    if irreversible and not (isinstance(to_sha256, str) and len(to_sha256) == 64 and all(ch in "0123456789abcdef" for ch in to_sha256)):
+        c["state"], c["hold"] = "HOLD", "MISSING_TRANSITION_HASH"
+    return c
 
 
 def new_ctx(tier="T3", irreversible=False, breakers=None, task=None, seq=None, to_sha256=None):
@@ -60,6 +70,9 @@ def step(ctx, code, fingerprint=None, promotion_genka_ok=True, provider_kind=Non
     if st not in STATES:
         c["state"], c["hold"] = "HOLD", "ROUTER_UNKNOWN_STATE"
         return c
+    if type(c.get("topups", 0)) is not int or c.get("topups", 0) < 0:      # FALS-02: a negative or non-integer counter is corrupt state
+        if st != "HOLD":
+            return _hold(c, "ROUTER_UNKNOWN_STATE")
     if st == "HOLD":
         if c.get("hold") not in HOLD_REASONS:
             c["hold"] = "ROUTER_UNKNOWN_STATE"                # SIEVE P1: a HOLD always carries a registered reason
@@ -148,9 +161,26 @@ def resume(ctx, approval):
     return c
 
 
+def resume_verified(ctx, approval):
+    """FV-01 production entry point: only a hitl.Approval bound to (task, seq, to_sha256) releases AWAIT_HITL_IRREVERSIBLE; a context without to_sha256
+    becomes HOLD(MISSING_TRANSITION_HASH). The literal-True legacy path of resume() is not reachable from here."""
+    c = copy.deepcopy(ctx)
+    if c.get("state") == "HOLD" and c.get("hold") == "AWAIT_HITL_IRREVERSIBLE" and c.get("to_sha256") is None:
+        c["hold"] = "MISSING_TRANSITION_HASH"
+        return c
+    if not isinstance(approval, hitl.Approval):
+        return c
+    return resume(c, approval)
+
+
 def topup_clear(ctx, precheck_ok):
     """Only a host-side budget top-up that makes the pre-dispatch check pass clears a GENKA hold; the task re-enters at DISPATCHED."""
     c = copy.deepcopy(ctx)
-    if c.get("state") == "HOLD" and c["hold"] in GENKA_CODES and precheck_ok is True and c.get("topups", 0) < TOPUP_MAX:
-        c["state"], c["hold"], c["topups"] = "DISPATCHED", None, c.get("topups", 0) + 1
+    n = c.get("topups", 0)
+    if type(n) is not int or n < 0:                                      # FALS-02: corrupt counter fails closed and is never cleared
+        if c.get("state") == "HOLD" and c.get("hold") in TOPUP_CLEARABLE:
+            c["hold"] = "ROUTER_UNKNOWN_STATE"
+        return c
+    if c.get("state") == "HOLD" and c["hold"] in TOPUP_CLEARABLE and precheck_ok is True and n < TOPUP_MAX:
+        c["state"], c["hold"], c["topups"] = "DISPATCHED", None, n + 1
     return c

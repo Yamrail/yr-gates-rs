@@ -40,7 +40,7 @@ pub const SOLO_CODES: [&str; 2] = ["SOLO_KEY_REUSE", "HOLD_SOLO_TOO_EARLY"];
 pub const BUDGET_CODE: &str = "REPAIR_BUDGET_EXHAUSTED";
 pub const STATES: [&str; 6] = ["DISPATCHED", "GATED", "REPAIR", "PROMOTE", "ACCEPTED", "HOLD"];
 pub const TIERS: [&str; 3] = ["T2", "T3", "T4"];
-const EXTRA_HOLD_REASONS: [&str; 9] = [
+const EXTRA_HOLD_REASONS: [&str; 10] = [
     "HOLD_BB_EXHAUSTED",
     "HOLD_PROMOTE_EXHAUSTED",
     "PROMOTE_BLOCKED",
@@ -50,12 +50,15 @@ const EXTRA_HOLD_REASONS: [&str; 9] = [
     "PROVIDER_RETRY_EXHAUSTED",
     "PROVIDER_CAP_EXCEEDED",
     "PROVIDER_UNKNOWN_KIND",
+    "MISSING_TRANSITION_HASH",
 ];
 const GLOBAL_CAP: i64 = 8;
 const PROMOS_MAX: i64 = 2;
 const N_PROMOTE: i64 = 2;
 /// SIEVE P4: host top-ups that re-enter DISPATCHED per task; a further GENKA hold stays a hold.
 pub const TOPUP_MAX: i64 = 3;
+/// FALS-01: only budget shortfalls are cured by money; rate, arithmetic, context and settlement faults are not.
+pub const TOPUP_CLEARABLE: [&str; 2] = ["HOLD_GENKA_BUDGET_EXCEEDED", "HOLD_GENKA_PROMOTION_DENIED"];
 
 /// Every reason a HOLD may carry.
 pub fn all_hold_reasons() -> Vec<&'static str> {
@@ -124,6 +127,18 @@ pub struct Ctx {
     pub provider_count: i64,
     pub hold: Option<String>,
     pub topups: i64,
+}
+
+/// FV-01 production context builder: an irreversible transition must carry a 64-hex lowercase `to_sha256`, otherwise the context is born
+/// `HOLD(MISSING_TRANSITION_HASH)`. `None` for a tier outside T2/T3/T4.
+pub fn new_production_ctx(tier: &str, irreversible: bool, breakers: Option<BTreeMap<String, String>>, task: Option<String>, seq: Option<i64>, to_sha256: Option<String>) -> Option<Ctx> {
+    let valid = to_sha256.as_deref().map(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).unwrap_or(false);
+    let mut c = new_ctx(tier, irreversible, breakers, task, seq, to_sha256)?;
+    if irreversible && !valid {
+        c.state = "HOLD".to_string();
+        c.hold = Some("MISSING_TRANSITION_HASH".to_string());
+    }
+    Some(c)
 }
 
 /// `None` for a tier outside T2/T3/T4 (the caller decides; nothing is guessed).
@@ -199,6 +214,9 @@ pub fn step(ctx: &Ctx, code: Option<&str>, fingerprint: Option<&str>, promotion_
         c.state = "HOLD".to_string();
         c.hold = Some("ROUTER_UNKNOWN_STATE".to_string());
         return c;
+    }
+    if c.topups < 0 && c.state != "HOLD" {
+        return hold(c, "ROUTER_UNKNOWN_STATE"); // FALS-02: a negative counter is corrupt state
     }
     if c.state == "HOLD" {
         if !c.hold.as_deref().map(is_hold_reason).unwrap_or(false) {
@@ -351,11 +369,28 @@ pub fn resume(ctx: &Ctx, approval: &Approver) -> Ctx {
     c
 }
 
+/// FV-01 production entry point: only a `hitl::Approval` bound to (task, seq, to_sha256) releases `AWAIT_HITL_IRREVERSIBLE`;
+/// a context without `to_sha256` becomes `HOLD(MISSING_TRANSITION_HASH)`. The literal-`true` legacy path of `resume` is not reachable from here.
+pub fn resume_verified(ctx: &Ctx, approval: &Approval) -> Ctx {
+    let mut c = ctx.clone();
+    if c.state == "HOLD" && c.hold.as_deref() == Some("AWAIT_HITL_IRREVERSIBLE") && c.to_sha256.is_none() {
+        c.hold = Some("MISSING_TRANSITION_HASH".to_string());
+        return c;
+    }
+    resume(&c, &Approver::Approval(approval))
+}
+
 /// Only a host-side top-up that makes the pre-dispatch check pass clears a GENKA hold; the task re-enters at DISPATCHED.
 pub fn topup_clear(ctx: &Ctx, precheck_ok: bool) -> Ctx {
     let mut c = ctx.clone();
     let reason = c.hold.clone().unwrap_or_default();
-    if c.state == "HOLD" && GENKA_CODES.contains(&reason.as_str()) && precheck_ok && c.topups < TOPUP_MAX {
+    if c.topups < 0 {
+        if c.state == "HOLD" && TOPUP_CLEARABLE.contains(&reason.as_str()) {
+            c.hold = Some("ROUTER_UNKNOWN_STATE".to_string()); // FALS-02: corrupt counter fails closed and is never cleared
+        }
+        return c;
+    }
+    if c.state == "HOLD" && TOPUP_CLEARABLE.contains(&reason.as_str()) && precheck_ok && c.topups < TOPUP_MAX {
         c.state = "DISPATCHED".to_string();
         c.hold = None;
         c.topups = c.topups.saturating_add(1);

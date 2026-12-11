@@ -1,6 +1,7 @@
 //! Offline 3-tier fleet replay driven by the Rust router. Reads recorded attempts (TSV on stdin), makes every escalate/stop decision with
 //! `router::step`, and prints one JSON line per scenario. No network, no clock. Columns:
 //! scenario  tier  idx  code  fingerprint  tokens  micro_usd  latency_ms      (fingerprint '-' = none)
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::todo, clippy::unimplemented)]
 use mcaf_router::router;
 use std::collections::BTreeMap;
 use std::io::Read;

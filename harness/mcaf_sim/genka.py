@@ -62,6 +62,16 @@ class Genka:
     def settle(self, reserved, usage, model_id):
         """-> (actual, flags). Missing/non-integer usage settles at the reserve (fail closed); usage above the reserve is a fault."""
         flags = []
+        if type(reserved) is not int or reserved < 0 or reserved > U64:     # FALS-03: a reserve that is not a u64 integer (str, None, list, float/NaN, bool, negative) fails closed
+            try:
+                m = self.per_model[model_id]
+                u = usage
+                actual = u64(cost_micro_usd(u["prompt_tokens"], m["in_micro_usd_per_mtok"]) + cost_micro_usd(u["completion_tokens"], m["out_micro_usd_per_mtok"]))
+                if type(u["prompt_tokens"]) is not int or type(u["completion_tokens"]) is not int:
+                    raise GenkaArith("usage")
+                return actual, [ARITH]
+            except (GenkaArith, KeyError, TypeError):
+                return reserved, [ARITH, "usage_missing"]
         try:
             m = self.per_model[model_id]
             if not isinstance(usage, dict) or type(usage.get("prompt_tokens")) is not int or type(usage.get("completion_tokens")) is not int:

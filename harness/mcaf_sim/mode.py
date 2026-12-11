@@ -96,8 +96,10 @@ def input_digest(pairs):
 
 
 class Mode:
-    def __init__(self):
+    def __init__(self, legacy_unbound=False):
+        """legacy_unbound=True re-enables the unit-level path where an unbound SIGNOFF_IRREV exit accepts the literal True (test compatibility only)."""
         self.mode, self.grant, self.task_line, self.active_trigger = "ACCOMPANY", None, None, None
+        self.legacy_unbound = legacy_unbound
 
     def evaluate(self, pairs, task="T-1", seq=1, free_text=""):
         """free_text is data, never a feature: it is accepted and ignored by construction."""
@@ -127,6 +129,12 @@ class Mode:
         self.mode, self.task_line, self.active_trigger = "REFUSE", line(err_code or code, status, trig, nxt), trig
         return self.task_line
 
+    def grant_exit_verified(self, trigger, exit_kind, approval, task, seq, pairs, to_sha256):
+        """FV-01 production entry point: SIGNOFF_* exits only, a hitl.Approval and a to_sha256 are both mandatory."""
+        if to_sha256 is None or exit_kind not in EXIT_SCOPE or not isinstance(approval, hitl.Approval):
+            return False
+        return self.grant_exit(trigger, exit_kind, approval, task, seq, pairs, to_sha256)
+
     def grant_exit(self, trigger, exit_kind, authorized, task, seq, pairs, to_sha256=None):
         """A valid exit grants ONE action bound to (task, seq, input_digest, trigger); fails closed on anything unexpected.
         With to_sha256 given, `authorized` must be a hitl.Approval of the matching scope bound to (task, seq, to_sha256).
@@ -134,6 +142,8 @@ class Mode:
         if (self.mode != "REFUSE" or not isinstance(trigger, str) or trigger not in TRIGGERS or trigger in NO_EXIT
                 or trigger != self.active_trigger or exit_kind != TRIGGERS[trigger][2]):
             return False
+        if to_sha256 is None and exit_kind == "SIGNOFF_IRREV" and not self.legacy_unbound:
+            return False                                  # FV-01: an irreversible exit must name the transition (MISSING_TRANSITION_HASH)
         if to_sha256 is not None and exit_kind in EXIT_SCOPE:
             ok = (isinstance(authorized, hitl.Approval) and authorized.scope == EXIT_SCOPE[exit_kind]
                   and authorized.binds(task, seq, to_sha256))

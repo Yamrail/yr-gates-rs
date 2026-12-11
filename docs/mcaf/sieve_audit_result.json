@@ -1,11 +1,11 @@
 {
  "details": {},
- "export_cells": 24288,
+ "export_cells": 24564,
  "notes": {
-  "cells": 24288,
-  "classes": 264,
-  "distinct_outcomes": 62,
-  "edges_explored": 168348365,
+  "cells": 24564,
+  "classes": 267,
+  "distinct_outcomes": 63,
+  "edges_explored": 234954393,
   "hold_reasons_unreached_verdict_only": [
    "BLINDING_HOLD_WITH_REASON",
    "BUILD_FAILED",
@@ -15,10 +15,11 @@
    "STATIC_AUDIT_FAILED",
    "TASK_ASSERTION_FAILED"
   ],
+  "legacy_unbound_bool_accepts_router_resume": 16413,
   "longest_path_edges": 46,
   "mode_exit_rows": 13,
-  "reachable_concrete_states": 1980569,
-  "unbound_bool_accepts": 15613
+  "reachable_concrete_states": 2639937,
+  "verified_entry_unbound_accepts": 0
  },
  "violations": {
   "P1": 0,

@@ -30,3 +30,15 @@ Fix count: 2 router defects, 1 export defect, 0 open violations, 1 documented P5
 - The exploration uses a fixed start set and event classes (provider kinds 5xx/timeout/401/403 and 429/402 are collapsed because the code treats them identically); it proves the properties for that set, not for contexts whose counters are set to arbitrary values by a caller.
 - P5/P3 for unbound contexts rest on host attestation of a boolean, which this audit cannot verify.
 - Free-text, token cryptography and the verifier are outside the graph; they are covered by the parity and red-team suites, not by this audit.
+
+## Round 2 (final remediation, base `1862a3c`): falsification fixes and explorer expansion
+Independent falsification of `8358488` (`docs/mcaf/FALSIFICATION_REPORT_8358488.md`) showed the round-1 oracle encoded a defect: `ok_topup` whitelisted all six GENKA holds, so a host top-up that cleared `HOLD_GENKA_RATE_UNPINNED`, `_ARITHMETIC_ERROR`, `_CONTEXT_LIMIT` and `_SETTLEMENT_OVERRUN` passed as correct. Fixed and re-verified:
+
+| Change | Router | Oracle (`sieve_explore.rs`, `sieve_audit.py`) |
+|---|---|---|
+| FALS-01 top-up is budget-only | `TOPUP_CLEARABLE = {HOLD_GENKA_BUDGET_EXCEEDED, HOLD_GENKA_PROMOTION_DENIED}`; every other GENKA hold fails closed | `ok_topup` / expected top-up outcome restricted to `TOPUP_CLEARABLE` |
+| FALS-02 negative counter | `topups < 0` is corrupt state: live ctx -> `HOLD(ROUTER_UNKNOWN_STATE)`, `topup_clear` rejected | covered by regression tests (the start set never sets a negative counter) |
+| FV-01 production entry points | `new_production_ctx` (born `HOLD(MISSING_TRANSITION_HASH)` without a 64-hex hash), `resume_verified`, `Mode.grant_exit_verified`; default `Mode` refuses an unbound `SIGNOFF_IRREV` exit | new event `resume_verified(*)`; P5 fails if it ever releases an unbound context or if the default Mode accepts an unbound irreversible grant; P3 allows the one refinement `AWAIT_HITL_IRREVERSIBLE -> MISSING_TRANSITION_HASH` (HOLD stays HOLD) |
+| FALS-EXP start set | | added direct T3 (`promos=0, global_left=8`) plain/bound-irreversible, direct triage T4 reversible/irreversible/bound at `global_left` 8 and 7, and the production-builder HOLD start (previously skipped by a filter) |
+
+Result (24,564 export cells, 267 contexts, 63 outcomes, 89 event classes per state): **2,639,937 reachable router contexts, 234,954,393 transitions, longest path 46; P1..P6 = 0 violations.** Legacy `resume(True)` on unbound irreversible contexts still accepts on 16,413 edges (unit-level compatibility, pinned by `test_redteam_adversarial.py:540`); **`resume_verified` accepted 0 unbound contexts** and the default Mode accepts 0 unbound `SIGNOFF_IRREV` grants. The P5 exception is therefore isolated to the legacy path, not to production entry points. The start set remains fixed; counters set arbitrarily by a caller are covered by regression tests, not by the graph.
