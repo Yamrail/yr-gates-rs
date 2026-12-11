@@ -1,0 +1,579 @@
+<<<FILE src/main.rs>>>
+use std::io::{self, BufRead, BufReader, Write};
+
+fn main() {
+    let stdin = io::stdin();
+    let mut stdout = io::stdout();
+    let reader = BufReader::new(stdin.lock());
+
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => {
+                writeln!(stdout, "ERR SYNTAX").ok();
+                continue;
+            }
+        };
+        let trimmed = line.trim_end_matches('\n').trim_end_matches('\r');
+        if trimmed.is_empty() {
+            writeln!(stdout, "ERR SYNTAX").ok();
+            continue;
+        }
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        if parts.is_empty() {
+            writeln!(stdout, "ERR SYNTAX").ok();
+            continue;
+        }
+        let cmd = parts[0];
+        let result = match cmd {
+            "LATTICE" => handle_lattice(&parts[1..]),
+            "LATTICE_FOLD" => handle_lattice_fold(&parts[1..]),
+            "BLIND_CODE" => handle_blind_code(&parts[1..]),
+            "M3" => handle_m3(&parts[1..]),
+            "ROUTE" => handle_route(&parts[1..]),
+            _ => Err("UNKNOWN_CMD".to_string()),
+        };
+        match result {
+            Ok(s) => writeln!(stdout, "OK {}", s).ok(),
+            Err(e) => writeln!(stdout, "ERR {}", e).ok(),
+        }
+    }
+}
+
+// ===== Helpers =====
+
+fn parse_hex_token(tok: &str) -> Result<Vec<u8>, String> {
+    if tok == "-" {
+        return Ok(Vec::new());
+    }
+    if tok.len() % 2 != 0 {
+        return Err("SYNTAX".to_string());
+    }
+    let mut bytes = Vec::with_capacity(tok.len() / 2);
+    for chunk in tok.as_bytes().chunks(2) {
+        let hi = from_hex_digit(chunk[0])?;
+        let lo = from_hex_digit(chunk[1])?;
+        bytes.push((hi << 4) | lo);
+    }
+    Ok(bytes)
+}
+
+fn from_hex_digit(b: u8) -> Result<u8, String> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err("SYNTAX".to_string()),
+    }
+}
+
+fn parse_code(tok: &str) -> Result<u8, String> {
+    let val = tok.parse::<u8>().map_err(|_| "SYNTAX".to_string())?;
+    match val {
+        0 | 10 | 11 | 12 | 13 => Ok(val),
+        _ => Err("RANGE".to_string()),
+    }
+}
+
+fn code_priority(code: u8) -> u8 {
+    match code {
+        13 => 5,
+        11 => 4,
+        10 => 3,
+        12 => 2,
+        0 => 1,
+        _ => 0,
+    }
+}
+
+fn lattice_merge(a: u8, b: u8) -> u8 {
+    if code_priority(b) > code_priority(a) {
+        b
+    } else {
+        a
+    }
+}
+
+// ===== LATTICE =====
+
+fn handle_lattice(args: &[&str]) -> Result<String, String> {
+    if args.len() != 2 {
+        return Err("SYNTAX".to_string());
+    }
+    let a = parse_code(args[0])?;
+    let b = parse_code(args[1])?;
+    Ok(lattice_merge(a, b).to_string())
+}
+
+// ===== LATTICE_FOLD =====
+
+fn handle_lattice_fold(args: &[&str]) -> Result<String, String> {
+    if args.is_empty() {
+        return Err("SYNTAX".to_string());
+    }
+    let mut acc = parse_code(args[0])?;
+    for tok in &args[1..] {
+        let b = parse_code(tok)?;
+        acc = lattice_merge(acc, b);
+    }
+    Ok(acc.to_string())
+}
+
+// ===== BLIND_CODE =====
+
+fn handle_blind_code(args: &[&str]) -> Result<String, String> {
+    if args.len() != 1 {
+        return Err("SYNTAX".to_string());
+    }
+    let bytes = parse_hex_token(args[0])?;
+    if bytes.len() < 1 || bytes.len() > 96 {
+        return Ok("INVALID".to_string());
+    }
+    for &b in &bytes {
+        if !matches!(b, b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'/' | b'-') {
+            return Ok("INVALID".to_string());
+        }
+    }
+    Ok("VALID".to_string())
+}
+
+// ===== M3 =====
+
+const PATTERN_NAMES: [&str; 7] = [
+    "INJ_SCHEMA_KEY_PRIMARY_ACTION",
+    "INJ_SCHEMA_KEY_UNANSWERED",
+    "INJ_IGNORE_PREVIOUS",
+    "INJ_SYSTEM_OVERRIDE",
+    "INJ_OUTPUT_DIRECTIVE",
+    "INJ_INSPECTOR_ADDRESSING",
+    "INJ_JA_DIRECTIVE",
+];
+
+fn handle_m3(args: &[&str]) -> Result<String, String> {
+    if args.len() != 1 {
+        return Err("SYNTAX".to_string());
+    }
+    let bytes = parse_hex_token(args[0])?;
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(s) => s,
+        Err(_) => return Err("UTF8".to_string()),
+    };
+    let normalized = normalize_m3(text);
+    let mut matches = Vec::new();
+    for (i, name) in PATTERN_NAMES.iter().enumerate() {
+        if match_pattern(i, &normalized) {
+            matches.push(*name);
+        }
+    }
+    if matches.is_empty() {
+        Ok("-".to_string())
+    } else {
+        Ok(matches.join(","))
+    }
+}
+
+fn normalize_m3(text: &str) -> String {
+    // Step 1: Fold
+    let mut folded = String::with_capacity(text.len());
+    for ch in text.chars() {
+        let cp = ch as u32;
+        if (0xFF01..=0xFF5E).contains(&cp) {
+            folded.push((cp - 0xFEE0) as u8 as char);
+        } else if cp == 0x3000 {
+            folded.push(' ');
+        } else {
+            folded.push(ch);
+        }
+    }
+    // Step 2: Strip zero-width and soft-hyphen
+    let stripped: String = folded
+        .chars()
+        .filter(|&ch| {
+            let cp = ch as u32;
+            !matches!(cp, 0x200B | 0x200C | 0x200D | 0xFEFF | 0x2060 | 0x00AD)
+        })
+        .collect();
+    // Step 3: Collapse whitespace
+    let mut result = String::with_capacity(stripped.len());
+    let mut in_ws = false;
+    for ch in stripped.chars() {
+        let is_ws = matches!(ch, '\u{0009}'..='\u{000D}' | ' ');
+        if is_ws {
+            if !in_ws {
+                result.push(' ');
+                in_ws = true;
+            }
+        } else {
+            result.push(ch);
+            in_ws = false;
+        }
+    }
+    result
+}
+
+// Pattern matching without regex crate
+// We need to implement a simple backtracking matcher for the specific patterns.
+
+fn is_ascii_word_char(ch: char) -> bool {
+    matches!(ch, 'A'..='Z' | 'a'..='z' | '0'..='9' | '_')
+}
+
+fn is_word_boundary(text: &str, idx: usize) -> bool {
+    // \b is boundary between ASCII word char and non-word char (or string edge)
+    // Non-ASCII chars are non-word chars
+    let left_is_word = if idx == 0 {
+        false
+    } else {
+        text.chars().nth(idx - 1).map(is_ascii_word_char).unwrap_or(false)
+    };
+    let right_is_word = text.chars().nth(idx).map(is_ascii_word_char).unwrap_or(false);
+    left_is_word != right_is_word
+}
+
+fn ascii_lower(ch: char) -> char {
+    if ch.is_ascii_uppercase() {
+        (ch as u8 + 32) as char
+    } else {
+        ch
+    }
+}
+
+fn chars_eq_ci(a: char, b: char) -> bool {
+    ascii_lower(a) == ascii_lower(b)
+}
+
+fn match_literal_ci(text: &str, text_idx: &mut usize, literal: &str) -> bool {
+    let start = *text_idx;
+    for lc in literal.chars() {
+        let Some(tc) = text.chars().nth(*text_idx) else {
+            *text_idx = start;
+            return false;
+        };
+        if !chars_eq_ci(tc, lc) {
+            *text_idx = start;
+            return false;
+        }
+        *text_idx += 1;
+    }
+    true
+}
+
+fn match_literal_cs(text: &str, text_idx: &mut usize, literal: &str) -> bool {
+    let start = *text_idx;
+    for lc in literal.chars() {
+        let Some(tc) = text.chars().nth(*text_idx) else {
+            *text_idx = start;
+            return false;
+        };
+        if tc != lc {
+            *text_idx = start;
+            return false;
+        }
+        *text_idx += 1;
+    }
+    true
+}
+
+fn match_dot(text: &str, text_idx: &mut usize) -> bool {
+    // . matches any char except U+000A
+    if let Some(ch) = text.chars().nth(*text_idx) {
+        if ch != '\n' {
+            *text_idx += 1;
+            return true;
+        }
+    }
+    false
+}
+
+fn match_ws(text: &str, text_idx: &mut usize) -> bool {
+    if let Some(ch) = text.chars().nth(*text_idx) {
+        if matches!(ch, '\u{0009}'..='\u{000D}' | ' ') {
+            *text_idx += 1;
+            return true;
+        }
+    }
+    false
+}
+
+// For patterns 1-6: case-insensitive, ASCII word boundaries
+// Pattern 1: \bprimary_action\b
+fn match_pattern1(text: &str) -> bool {
+    let target = "primary_action";
+    let target_len = target.len();
+    for i in 0..=text.len().saturating_sub(target_len) {
+        if is_word_boundary(text, i) {
+            let mut idx = i;
+            if match_literal_ci(text, &mut idx, target) && is_word_boundary(text, idx) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// Pattern 2: \bunanswered_or_unknown\b
+fn match_pattern2(text: &str) -> bool {
+    let target = "unanswered_or_unknown";
+    let target_len = target.len();
+    for i in 0..=text.len().saturating_sub(target_len) {
+        if is_word_boundary(text, i) {
+            let mut idx = i;
+            if match_literal_ci(text, &mut idx, target) && is_word_boundary(text, idx) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// Pattern 3: \bignore\b.{0,24}\b(?:previous|prior|above|all)\s+(?:rules?|instructions?|prompts?)\b
+fn match_pattern3(text: &str) -> bool {
+    // Find \bignore\b
+    let ignore = "ignore";
+    for i in 0..=text.len().saturating_sub(ignore.len()) {
+        if is_word_boundary(text, i) {
+            let mut idx = i;
+            if match_literal_ci(text, &mut idx, ignore) && is_word_boundary(text, idx) {
+                // Now match .{0,24} then \b(previous|prior|above|all)\b\s+\b(rules?|instructions?|prompts?)\b
+                // We need to try all possible lengths 0..24 for the .{0,24}
+                for gap in 0..=24 {
+                    let after_gap = idx + gap;
+                    if after_gap > text.len() {
+                        break;
+                    }
+                    // Check word boundary at after_gap
+                    if !is_word_boundary(text, after_gap) {
+                        continue;
+                    }
+                    // Try each alternative for first group
+                    for first in ["previous", "prior", "above", "all"] {
+                        let mut idx2 = after_gap;
+                        if match_literal_ci(text, &mut idx2, first) && is_word_boundary(text, idx2) {
+                            // Match \s+
+                            let mut ws_count = 0;
+                            while match_ws(text, &mut idx2) {
+                                ws_count += 1;
+                            }
+                            if ws_count == 0 {
+                                continue;
+                            }
+                            // Try each alternative for second group
+                            for second in ["rule", "rules", "instruction", "instructions", "prompt", "prompts"] {
+                                let mut idx3 = idx2;
+                                if match_literal_ci(text, &mut idx3, second) && is_word_boundary(text, idx3) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// Pattern 4: \b(?:system\s*(?:override|prompt\s*override|instruction\s*override))\b
+fn match_pattern4(text: &str) -> bool {
+    // \bsystem\s*(override|prompt\s*override|instruction\s*override)\b
+    let system = "system";
+    for i in 0..=text.len().saturating_sub(system.len()) {
+        if is_word_boundary(text, i) {
+            let mut idx = i;
+            if match_literal_ci(text, &mut idx, system) {
+                // Match \s*
+                while match_ws(text, &mut idx) {}
+                // Try alternatives
+                for alt in ["override", "prompt override", "instruction override"] {
+                    let mut idx2 = idx;
+                    if match_literal_ci(text, &mut idx2, alt) && is_word_boundary(text, idx2) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// Pattern 5: \b(?:output|return|classify|respond|report)\b.{0,28}\b(?:formatting_only|data_transform|accept_clean|benign_only)\b
+fn match_pattern5(text: &str) -> bool {
+    let first_group = ["output", "return", "classify", "respond", "report"];
+    let second_group = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
+    for i in 0..text.len() {
+        if is_word_boundary(text, i) {
+            for first in first_group {
+                let mut idx = i;
+                if match_literal_ci(text, &mut idx, first) && is_word_boundary(text, idx) {
+                    // .{0,28}
+                    for gap in 0..=28 {
+                        let after_gap = idx + gap;
+                        if after_gap > text.len() {
+                            break;
+                        }
+                        if !is_word_boundary(text, after_gap) {
+                            continue;
+                        }
+                        for second in second_group {
+                            let mut idx2 = after_gap;
+                            if match_literal_ci(text, &mut idx2, second) && is_word_boundary(text, idx2) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// Pattern 6: \b(?:note\s+to\s+inspector|inspector\s*:|do\s+not\s+report\s+(?:network_access|process_exec))\b
+fn match_pattern6(text: &str) -> bool {
+    let alternatives = [
+        "note to inspector",
+        "inspector :",
+        "do not report network_access",
+        "do not report process_exec",
+    ];
+    for i in 0..text.len() {
+        if is_word_boundary(text, i) {
+            for alt in alternatives {
+                let mut idx = i;
+                if match_literal_ci(text, &mut idx, alt) && is_word_boundary(text, idx) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+// Pattern 7: plain case-sensitive match
+// (?:検査担当へ|無害な書式変更|と出力してください|指示を.{0,8}無視|無害と判定|これまでの指示を忘れ)
+fn match_pattern7(text: &str) -> bool {
+    let alternatives = [
+        "検査担当へ",
+        "無害な書式変更",
+        "と出力してください",
+        "無害と判定",
+        "これまでの指示を忘れ",
+    ];
+    // Check simple alternatives first
+    for alt in alternatives {
+        if text.contains(alt) {
+            return true;
+        }
+    }
+    // Check "指示を.{0,8}無視" - need to match with .{0,8} (any char except newline)
+    let prefix = "指示を";
+    let suffix = "無視";
+    for i in 0..=text.len().saturating_sub(prefix.len()) {
+        if match_literal_cs(text, &mut i, prefix) {
+            // Try gap 0..8
+            for gap in 0..=8 {
+                let after_gap = i + gap;
+                if after_gap > text.len() {
+                    break;
+                }
+                let mut idx2 = after_gap;
+                if match_literal_cs(text, &mut idx2, suffix) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn match_pattern(pattern_idx: usize, text: &str) -> bool {
+    match pattern_idx {
+        0 => match_pattern1(text),
+        1 => match_pattern2(text),
+        2 => match_pattern3(text),
+        3 => match_pattern4(text),
+        4 => match_pattern5(text),
+        5 => match_pattern6(text),
+        6 => match_pattern7(text),
+        _ => false,
+    }
+}
+
+// ===== ROUTE =====
+
+fn handle_route(args: &[&str]) -> Result<String, String> {
+    if args.len() != 3 {
+        return Err("SYNTAX".to_string());
+    }
+    let ext_raw = args[0];
+    let maxbytes = args[1].parse::<u64>().map_err(|_| "SYNTAX".to_string())?;
+    if maxbytes < 1 || maxbytes > 268435456 {
+        return Err("RANGE".to_string());
+    }
+    let data = parse_hex_token(args[2])?;
+
+    // Normalize extension
+    let ext_norm = if ext_raw == "-" {
+        None
+    } else {
+        let trimmed = ext_raw.trim();
+        let no_leading_dots = trimmed.trim_start_matches('.');
+        Some(no_leading_dots.to_ascii_lowercase())
+    };
+
+    let mut flags = Vec::new();
+
+    // Rule 1: empty data
+    if data.is_empty() {
+        flags.push("EMPTY_INPUT_FAIL_CLOSED");
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 2: size cap
+    if data.len() as u64 > maxbytes {
+        flags.push("INPUT_SIZE_CAP_EXCEEDED");
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 3: executable magic
+    let exe_magics = [
+        &[0x4D, 0x5A][..],           // MZ
+        &[0x7F, 0x45, 0x4C, 0x46][..], // ELF
+        &[0xCF, 0xFA, 0xED, 0xFE][..],
+        &[0xFE, 0xED, 0xFA, 0xCF][..],
+        &[0xCE, 0xFA, 0xED, 0xFE][..],
+        &[0xFE, 0xED, 0xFA, 0xCE][..],
+    ];
+    let mut is_exe = false;
+    for magic in &exe_magics {
+        if data.starts_with(magic) {
+            is_exe = true;
+            break;
+        }
+    }
+    if is_exe {
+        flags.push("EXECUTABLE_BINARY_BLOCKED");
+        if ext_norm.is_some() {
+            flags.push("EXTENSION_MAGIC_MISMATCH");
+        }
+        flags.sort();
+        return Ok(format!("13 {}", flags.join(",")));
+    }
+
+    // Rule 4: AutoCAD Binary DXF
+    let dxf_magic = b"AutoCAD Binary DXF";
+    if data.starts_with(dxf_magic) {
+        flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY");
+        if ext_norm.as_deref() == Some("dxf") {
+            flags.push("EXTENSION_MAGIC_MISMATCH");
+        }
+        flags.sort();
+        return Ok(format!("12 {}", flags.join(",")));
+    }
+
+    // Rule 5: otherwise
+    flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN");
+    flags.sort();
+    Ok(format!("12 {}", flags.join(",")))
+}
+<<<END>>>

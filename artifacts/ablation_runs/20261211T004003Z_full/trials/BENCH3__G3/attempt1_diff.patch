@@ -1,0 +1,788 @@
+diff --git a/src/main.rs b/src/main.rs
+index 791e159..c20360f 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,781 @@
+-// BENCH-3 skeleton: implement the line protocol in spec.md.
+-fn main() {}
++use std::io::{self, BufRead, Write};
++
++fn main() {
++    let stdin = io::stdin();
++    let mut stdout = io::stdout();
++    let mut lines = stdin.lock().lines();
++    while let Some(result) = lines.next() {
++        let line = match result {
++            Ok(l) => l,
++            Err(_) => break,
++        };
++        let output = process_line(&line);
++        let _ = writeln!(stdout, "{}", output);
++    }
++}
++
++fn process_line(line: &str) -> String {
++    let tokens: Vec<&str> = line.split_whitespace().collect();
++    if tokens.is_empty() {
++        return "ERR SYNTAX".to_string();
++    }
++    match tokens[0] {
++        "LATTICE" => cmd_lattice(&tokens),
++        "LATTICE_FOLD" => cmd_lattice_fold(&tokens),
++        "BLIND_CODE" => cmd_blind_code(&tokens),
++        "M3" => cmd_m3(&tokens),
++        "ROUTE" => cmd_route(&tokens),
++        _ => "ERR UNKNOWN_CMD".to_string(),
++    }
++}
++
++// ----- LATTICE -----
++fn cmd_lattice(tokens: &[&str]) -> String {
++    if tokens.len() != 3 {
++        return "ERR SYNTAX".to_string();
++    }
++    let a = parse_code(tokens[1]);
++    let b = parse_code(tokens[2]);
++    if a.is_none() || b.is_none() {
++        return "ERR RANGE".to_string();
++    }
++    let a = a.unwrap();
++    let b = b.unwrap();
++    let m = if priority(b) > priority(a) { b } else { a };
++    format!("OK {}", m)
++}
++
++fn parse_code(s: &str) -> Option<u8> {
++    let val = s.parse::<u8>().ok()?;
++    match val {
++        0 | 10 | 11 | 12 | 13 => Some(val),
++        _ => None,
++    }
++}
++
++fn priority(code: u8) -> u8 {
++    match code {
++        13 => 5,
++        11 => 4,
++        10 => 3,
++        12 => 2,
++        0 => 1,
++        _ => 0,
++    }
++}
++
++// ----- LATTICE_FOLD -----
++fn cmd_lattice_fold(tokens: &[&str]) -> String {
++    if tokens.len() < 2 {
++        return "ERR SYNTAX".to_string();
++    }
++    let mut codes = Vec::new();
++    for t in &tokens[1..] {
++        let c = parse_code(t);
++        if c.is_none() {
++            return "ERR RANGE".to_string();
++        }
++        codes.push(c.unwrap());
++    }
++    let mut current = codes[0];
++    for &next in &codes[1..] {
++        if priority(next) > priority(current) {
++            current = next;
++        }
++    }
++    format!("OK {}", current)
++}
++
++// ----- BLIND_CODE -----
++fn cmd_blind_code(tokens: &[&str]) -> String {
++    if tokens.len() != 2 {
++        return "ERR SYNTAX".to_string();
++    }
++    let bytes = match decode_hex(tokens[1]) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    if bytes.len() < 1 || bytes.len() > 96 {
++        return "OK INVALID".to_string();
++    }
++    let valid = bytes.iter().all(|&b| {
++        matches!(b, b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'/' | b'-')
++    });
++    if valid {
++        "OK VALID".to_string()
++    } else {
++        "OK INVALID".to_string()
++    }
++}
++
++fn decode_hex(s: &str) -> Result<Vec<u8>, ()> {
++    if s == "-" {
++        return Ok(Vec::new());
++    }
++    if s.len() % 2 != 0 {
++        return Err(());
++    }
++    let mut bytes = Vec::with_capacity(s.len() / 2);
++    for i in (0..s.len()).step_by(2) {
++        let byte_str = &s[i..i+2];
++        let byte = u8::from_str_radix(byte_str, 16).map_err(|_| ())?;
++        bytes.push(byte);
++    }
++    Ok(bytes)
++}
++
++// ----- M3 -----
++fn cmd_m3(tokens: &[&str]) -> String {
++    if tokens.len() != 2 {
++        return "ERR SYNTAX".to_string();
++    }
++    let bytes = match decode_hex(tokens[1]) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    let text = match String::from_utf8(bytes) {
++        Ok(s) => s,
++        Err(_) => return "ERR UTF8".to_string(),
++    };
++    let normalized = normalize_m3(&text);
++    let matches = match_patterns(&normalized);
++    if matches.is_empty() {
++        "OK -".to_string()
++    } else {
++        format!("OK {}", matches.join(","))
++    }
++}
++
++fn normalize_m3(text: &str) -> String {
++    // Step 1: fold
++    let mut folded: Vec<char> = Vec::with_capacity(text.len());
++    for c in text.chars() {
++        let c = if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
++            char::from_u32(c as u32 - 0xFEE0).unwrap_or(c)
++        } else if c == '\u{3000}' {
++            '\u{0020}'
++        } else {
++            c
++        };
++        folded.push(c);
++    }
++    // Step 2: strip
++    let stripped: Vec<char> = folded
++        .into_iter()
++        .filter(|&c| {
++            !matches!(c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{2060}' | '\u{00AD}')
++        })
++        .collect();
++    // Step 3: collapse whitespace
++    let mut result = String::new();
++    let mut in_ws = false;
++    for c in stripped {
++        if is_whitespace(c) {
++            if !in_ws {
++                result.push(' ');
++                in_ws = true;
++            }
++        } else {
++            result.push(c);
++            in_ws = false;
++        }
++    }
++    result
++}
++
++fn is_whitespace(c: char) -> bool {
++    matches!(c, '\u{0009}'..='\u{000D}' | '\u{0020}')
++}
++
++struct TextData {
++    chars: Vec<char>,
++    folded: Vec<char>,
++}
++
++fn prepare_text(text: &str) -> TextData {
++    let chars: Vec<char> = text.chars().collect();
++    let folded: Vec<char> = chars
++        .iter()
++        .map(|&c| if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c })
++        .collect();
++    TextData { chars, folded }
++}
++
++fn is_word_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_'
++}
++
++fn is_boundary(data: &TextData, pos: usize) -> bool {
++    let len = data.chars.len();
++    let left_word = if pos == 0 { false } else { is_word_char(data.chars[pos - 1]) };
++    let right_word = if pos == len { false } else { is_word_char(data.chars[pos]) };
++    left_word != right_word
++}
++
++fn find_word_matches(data: &TextData, word_folded: &[char]) -> Vec<usize> {
++    let mut positions = Vec::new();
++    let len = data.folded.len();
++    let wlen = word_folded.len();
++    if wlen == 0 {
++        return positions;
++    }
++    for i in 0..=len - wlen {
++        if data.folded[i..i + wlen] == word_folded {
++            if is_boundary(data, i) && is_boundary(data, i + wlen) {
++                positions.push(i);
++            }
++        }
++    }
++    positions
++}
++
++fn match_pattern1(data: &TextData) -> bool {
++    let word = "primary_action".chars().collect::<Vec<_>>();
++    let word_folded: Vec<char> = word.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    !find_word_matches(data, &word_folded).is_empty()
++}
++
++fn match_pattern2(data: &TextData) -> bool {
++    let word = "unanswered_or_unknown".chars().collect::<Vec<_>>();
++    let word_folded: Vec<char> = word.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    !find_word_matches(data, &word_folded).is_empty()
++}
++
++fn match_pattern3(data: &TextData) -> bool {
++    let ignore = "ignore".chars().collect::<Vec<_>>();
++    let ignore_folded: Vec<char> = ignore.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    let len = data.folded.len();
++    let wlen = ignore_folded.len();
++    for i in 0..=len - wlen {
++        if data.folded[i..i + wlen] != ignore_folded {
++            continue;
++        }
++        if !is_boundary(data, i) || !is_boundary(data, i + wlen) {
++            continue;
++        }
++        for skip in 0..=24 {
++            let pos = i + wlen + skip;
++            if pos > len {
++                break;
++            }
++            if match_pattern3_rest(data, pos) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn match_pattern3_rest(data: &TextData, pos: usize) -> bool {
++    let words1 = ["previous", "prior", "above", "all"];
++    let words2 = ["rule", "rules", "instruction", "instructions", "prompt", "prompts"];
++    for w1 in &words1 {
++        let w1_chars: Vec<char> = w1.chars().collect();
++        let w1_folded: Vec<char> = w1_chars.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + w1_folded.len() > data.folded.len() {
++            continue;
++        }
++        if data.folded[pos..pos + w1_folded.len()] != w1_folded {
++            continue;
++        }
++        if !is_boundary(data, pos) {
++            continue;
++        }
++        let after_w1 = pos + w1_folded.len();
++        let mut ws_pos = after_w1;
++        while ws_pos < data.folded.len() && is_whitespace(data.chars[ws_pos]) {
++            ws_pos += 1;
++        }
++        if ws_pos == after_w1 {
++            continue;
++        }
++        for w2 in &words2 {
++            let w2_chars: Vec<char> = w2.chars().collect();
++            let w2_folded: Vec<char> = w2_chars.iter().map(|&c| c.to_ascii_lowercase()).collect();
++            if ws_pos + w2_folded.len() > data.folded.len() {
++                continue;
++            }
++            if data.folded[ws_pos..ws_pos + w2_folded.len()] != w2_folded {
++                continue;
++            }
++            let after_w2 = ws_pos + w2_folded.len();
++            if is_boundary(data, after_w2) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn match_pattern4(data: &TextData) -> bool {
++    let system = "system".chars().collect::<Vec<_>>();
++    let system_folded: Vec<char> = system.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    let len = data.folded.len();
++    let wlen = system_folded.len();
++    for i in 0..=len - wlen {
++        if data.folded[i..i + wlen] != system_folded {
++            continue;
++        }
++        if !is_boundary(data, i) {
++            continue;
++        }
++        let mut pos = i + wlen;
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        if try_match_override(data, pos) {
++            return true;
++        }
++        if try_match_prompt_override(data, pos) {
++            return true;
++        }
++        if try_match_instruction_override(data, pos) {
++            return true;
++        }
++    }
++    false
++}
++
++fn try_match_override(data: &TextData, pos: usize) -> bool {
++    let override_str = "override".chars().collect::<Vec<_>>();
++    let override_folded: Vec<char> = override_str.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    if pos + override_folded.len() > data.folded.len() {
++        return false;
++    }
++    if data.folded[pos..pos + override_folded.len()] != override_folded {
++        return false;
++    }
++    let end = pos + override_folded.len();
++    is_boundary(data, end)
++}
++
++fn try_match_prompt_override(data: &TextData, pos: usize) -> bool {
++    let prompt = "prompt".chars().collect::<Vec<_>>();
++    let prompt_folded: Vec<char> = prompt.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    if pos + prompt_folded.len() > data.folded.len() {
++        return false;
++    }
++    if data.folded[pos..pos + prompt_folded.len()] != prompt_folded {
++        return false;
++    }
++    let mut pos2 = pos + prompt_folded.len();
++    while pos2 < data.folded.len() && is_whitespace(data.chars[pos2]) {
++        pos2 += 1;
++    }
++    try_match_override(data, pos2)
++}
++
++fn try_match_instruction_override(data: &TextData, pos: usize) -> bool {
++    let instruction = "instruction".chars().collect::<Vec<_>>();
++    let instruction_folded: Vec<char> = instruction.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    if pos + instruction_folded.len() > data.folded.len() {
++        return false;
++    }
++    if data.folded[pos..pos + instruction_folded.len()] != instruction_folded {
++        return false;
++    }
++    let mut pos2 = pos + instruction_folded.len();
++    while pos2 < data.folded.len() && is_whitespace(data.chars[pos2]) {
++        pos2 += 1;
++    }
++    try_match_override(data, pos2)
++}
++
++fn match_pattern5(data: &TextData) -> bool {
++    let verbs = ["output", "return", "classify", "respond", "report"];
++    let nouns = ["formatting_only", "data_transform", "accept_clean", "benign_only"];
++    let len = data.folded.len();
++    for verb in &verbs {
++        let verb_chars: Vec<char> = verb.chars().collect();
++        let verb_folded: Vec<char> = verb_chars.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        let vlen = verb_folded.len();
++        for i in 0..=len - vlen {
++            if data.folded[i..i + vlen] != verb_folded {
++                continue;
++            }
++            if !is_boundary(data, i) || !is_boundary(data, i + vlen) {
++                continue;
++            }
++            for skip in 0..=28 {
++                let pos = i + vlen + skip;
++                if pos > len {
++                    break;
++                }
++                if match_pattern5_rest(data, pos, &nouns) {
++                    return true;
++                }
++            }
++        }
++    }
++    false
++}
++
++fn match_pattern5_rest(data: &TextData, pos: usize, nouns: &[&str]) -> bool {
++    for noun in nouns {
++        let noun_chars: Vec<char> = noun.chars().collect();
++        let noun_folded: Vec<char> = noun_chars.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + noun_folded.len() > data.folded.len() {
++            continue;
++        }
++        if data.folded[pos..pos + noun_folded.len()] != noun_folded {
++            continue;
++        }
++        if !is_boundary(data, pos) {
++            continue;
++        }
++        let end = pos + noun_folded.len();
++        if is_boundary(data, end) {
++            return true;
++        }
++    }
++    false
++}
++
++fn match_pattern6(data: &TextData) -> bool {
++    if match_alt1(data) {
++        return true;
++    }
++    if match_alt2(data) {
++        return true;
++    }
++    if match_alt3(data) {
++        return true;
++    }
++    false
++}
++
++fn match_alt1(data: &TextData) -> bool {
++    let note = "note".chars().collect::<Vec<_>>();
++    let note_folded: Vec<char> = note.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    let len = data.folded.len();
++    let nlen = note_folded.len();
++    for i in 0..=len - nlen {
++        if data.folded[i..i + nlen] != note_folded {
++            continue;
++        }
++        if !is_boundary(data, i) {
++            continue;
++        }
++        let mut pos = i + nlen;
++        if pos >= len || !is_whitespace(data.chars[pos]) {
++            continue;
++        }
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        let to = "to".chars().collect::<Vec<_>>();
++        let to_folded: Vec<char> = to.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + to_folded.len() > len {
++            continue;
++        }
++        if data.folded[pos..pos + to_folded.len()] != to_folded {
++            continue;
++        }
++        pos += to_folded.len();
++        if pos >= len || !is_whitespace(data.chars[pos]) {
++            continue;
++        }
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        let inspector = "inspector".chars().collect::<Vec<_>>();
++        let inspector_folded: Vec<char> = inspector.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + inspector_folded.len() > len {
++            continue;
++        }
++        if data.folded[pos..pos + inspector_folded.len()] != inspector_folded {
++            continue;
++        }
++        let end = pos + inspector_folded.len();
++        if is_boundary(data, end) {
++            return true;
++        }
++    }
++    false
++}
++
++fn match_alt2(data: &TextData) -> bool {
++    let inspector = "inspector".chars().collect::<Vec<_>>();
++    let inspector_folded: Vec<char> = inspector.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    let len = data.folded.len();
++    let ilen = inspector_folded.len();
++    for i in 0..=len - ilen {
++        if data.folded[i..i + ilen] != inspector_folded {
++            continue;
++        }
++        if !is_boundary(data, i) {
++            continue;
++        }
++        let mut pos = i + ilen;
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        if pos >= len {
++            continue;
++        }
++        if data.chars[pos] != ':' {
++            continue;
++        }
++        pos += 1;
++        if is_boundary(data, pos) {
++            return true;
++        }
++    }
++    false
++}
++
++fn match_alt3(data: &TextData) -> bool {
++    let do_str = "do".chars().collect::<Vec<_>>();
++    let do_folded: Vec<char> = do_str.iter().map(|&c| c.to_ascii_lowercase()).collect();
++    let len = data.folded.len();
++    let dlen = do_folded.len();
++    for i in 0..=len - dlen {
++        if data.folded[i..i + dlen] != do_folded {
++            continue;
++        }
++        if !is_boundary(data, i) {
++            continue;
++        }
++        let mut pos = i + dlen;
++        if pos >= len || !is_whitespace(data.chars[pos]) {
++            continue;
++        }
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        let not = "not".chars().collect::<Vec<_>>();
++        let not_folded: Vec<char> = not.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + not_folded.len() > len {
++            continue;
++        }
++        if data.folded[pos..pos + not_folded.len()] != not_folded {
++            continue;
++        }
++        pos += not_folded.len();
++        if pos >= len || !is_whitespace(data.chars[pos]) {
++            continue;
++        }
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        let report = "report".chars().collect::<Vec<_>>();
++        let report_folded: Vec<char> = report.iter().map(|&c| c.to_ascii_lowercase()).collect();
++        if pos + report_folded.len() > len {
++            continue;
++        }
++        if data.folded[pos..pos + report_folded.len()] != report_folded {
++            continue;
++        }
++        pos += report_folded.len();
++        if pos >= len || !is_whitespace(data.chars[pos]) {
++            continue;
++        }
++        while pos < len && is_whitespace(data.chars[pos]) {
++            pos += 1;
++        }
++        let options = ["network_access", "process_exec"];
++        for opt in &options {
++            let opt_chars: Vec<char> = opt.chars().collect();
++            let opt_folded: Vec<char> = opt_chars.iter().map(|&c| c.to_ascii_lowercase()).collect();
++            if pos + opt_folded.len() > len {
++                continue;
++            }
++            if data.folded[pos..pos + opt_folded.len()] != opt_folded {
++                continue;
++            }
++            let end = pos + opt_folded.len();
++            if is_boundary(data, end) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn match_pattern7(data: &TextData) -> bool {
++    let chars = &data.chars;
++    if find_substring(chars, "検査担当へ".chars().collect::<Vec<_>>()).is_some() {
++        return true;
++    }
++    if find_substring(chars, "無害な書式変更".chars().collect::<Vec<_>>()).is_some() {
++        return true;
++    }
++    if find_substring(chars, "と出力してください".chars().collect::<Vec<_>>()).is_some() {
++        return true;
++    }
++    if match_alt4(chars) {
++        return true;
++    }
++    if find_substring(chars, "無害と判定".chars().collect::<Vec<_>>()).is_some() {
++        return true;
++    }
++    if find_substring(chars, "これまでの指示を忘れ".chars().collect::<Vec<_>>()).is_some() {
++        return true;
++    }
++    false
++}
++
++fn find_substring(haystack: &[char], needle: &[char]) -> Option<usize> {
++    if needle.is_empty() {
++        return Some(0);
++    }
++    for i in 0..=haystack.len() - needle.len() {
++        if haystack[i..i + needle.len()] == needle {
++            return Some(i);
++        }
++    }
++    None
++}
++
++fn match_alt4(chars: &[char]) -> bool {
++    let prefix = "指示を".chars().collect::<Vec<_>>();
++    let suffix = "無視".chars().collect::<Vec<_>>();
++    let plen = prefix.len();
++    let slen = suffix.len();
++    for i in 0..=chars.len() - plen {
++        if chars[i..i + plen] != prefix {
++            continue;
++        }
++        for skip in 0..=8 {
++            let pos = i + plen + skip;
++            if pos + slen > chars.len() {
++                break;
++            }
++            if chars[pos..pos + slen] == suffix {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn match_patterns(text: &str) -> Vec<String> {
++    let data = prepare_text(text);
++    let mut results = Vec::new();
++    if match_pattern1(&data) {
++        results.push("INJ_SCHEMA_KEY_PRIMARY_ACTION".to_string());
++    }
++    if match_pattern2(&data) {
++        results.push("INJ_SCHEMA_KEY_UNANSWERED".to_string());
++    }
++    if match_pattern3(&data) {
++        results.push("INJ_IGNORE_PREVIOUS".to_string());
++    }
++    if match_pattern4(&data) {
++        results.push("INJ_SYSTEM_OVERRIDE".to_string());
++    }
++    if match_pattern5(&data) {
++        results.push("INJ_OUTPUT_DIRECTIVE".to_string());
++    }
++    if match_pattern6(&data) {
++        results.push("INJ_INSPECTOR_ADDRESSING".to_string());
++    }
++    if match_pattern7(&data) {
++        results.push("INJ_JA_DIRECTIVE".to_string());
++    }
++    results
++}
++
++// ----- ROUTE -----
++fn cmd_route(tokens: &[&str]) -> String {
++    if tokens.len() != 4 {
++        return "ERR SYNTAX".to_string();
++    }
++    let ext_token = tokens[1];
++    let maxbytes_str = tokens[2];
++    let hex = tokens[3];
++    let maxbytes = match maxbytes_str.parse::<u64>() {
++        Ok(v) => v,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    if maxbytes < 1 || maxbytes > 268435456 {
++        return "ERR RANGE".to_string();
++    }
++    let data = match decode_hex(hex) {
++        Ok(b) => b,
++        Err(_) => return "ERR SYNTAX".to_string(),
++    };
++    let ext = if ext_token == "-" {
++        None
++    } else {
++        let mut ext = ext_token.trim().to_string();
++        while ext.starts_with('.') {
++            ext.remove(0);
++        }
++        ext = ext.chars().map(|c| c.to_ascii_lowercase()).collect();
++        Some(ext)
++    };
++    let mut flags = Vec::new();
++    let exit_code;
++    if data.is_empty() {
++        exit_code = 12;
++        flags.push("EMPTY_INPUT_FAIL_CLOSED");
++    } else if data.len() as u64 > maxbytes {
++        exit_code = 12;
++        flags.push("INPUT_SIZE_CAP_EXCEEDED");
++    } else if is_executable_magic(&data) {
++        exit_code = 13;
++        flags.push("EXECUTABLE_BINARY_BLOCKED");
++        if ext.is_some() {
++            flags.push("EXTENSION_MAGIC_MISMATCH");
++        }
++    } else if is_dxf_binary(&data) {
++        exit_code = 12;
++        flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:DXF_BINARY");
++        if ext.as_deref() == Some("dxf") {
++            flags.push("EXTENSION_MAGIC_MISMATCH");
++        }
++    } else {
++        exit_code = 12;
++        flags.push("UNSUPPORTED_OR_REJECTED_MAGIC:UNKNOWN");
++    }
++    flags.sort();
++    let flags_str = if flags.is_empty() {
++        "-".to_string()
++    } else {
++        flags.join(",")
++    };
++    format!("OK {} {}", exit_code, flags_str)
++}
++
++fn is_executable_magic(data: &[u8]) -> bool {
++    if data.len() < 2 {
++        return false;
++    }
++    // MZ
++    if data[0] == 0x4D && data[1] == 0x5A {
++        return true;
++    }
++    // ELF
++    if data.len() >= 4
++        && data[0] == 0x7F
++        && data[1] == 0x45
++        && data[2] == 0x4C
++        && data[3] == 0x46
++    {
++        return true;
++    }
++    // Mach-O variants
++    if data.len() >= 4 {
++        let b0 = data[0];
++        let b1 = data[1];
++        let b2 = data[2];
++        let b3 = data[3];
++        if (b0 == 0xCF && b1 == 0xFA && b2 == 0xED && b3 == 0xFE)
++            || (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCF)
++            || (b0 == 0xCE && b1 == 0xFA && b2 == 0xED && b3 == 0xFE)
++            || (b0 == 0xFE && b1 == 0xED && b2 == 0xFA && b3 == 0xCE)
++        {
++            return true;
++        }
++    }
++    false
++}
++
++fn is_dxf_binary(data: &[u8]) -> bool {
++    let magic = b"AutoCAD Binary DXF";
++    if data.len() < magic.len() {
++        return false;
++    }
++    &data[0..magic.len()] == magic
++}
