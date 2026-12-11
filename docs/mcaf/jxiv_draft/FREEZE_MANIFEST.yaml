@@ -1,0 +1,56 @@
+# Freeze manifest for the YamRail Fleet (MCAF) Jxiv preprint package.
+# Verify from the repository root:  sha256sum -c docs/mcaf/jxiv_draft/SHA256SUMS.txt
+task_id: MCAF-FREEZE-JXIV-AND-MAKE-REPO-PUBLIC-20261211-R001
+release_tag: v0.1.0-fleet-jxiv-freeze
+frozen_on: 2026-12-11
+status: DRAFT manuscripts for author revision; not peer reviewed.
+ai_use_disclosure: >
+  The manuscripts were drafted with AI assistance (Claude, Anthropic). The author revises them
+  and is responsible for their content.
+author:
+  name: "Takehiro Otsu / 大津 岳広"
+  orcid_affiliation: independent   # no ORCID or affiliation is asserted by this manifest
+lineage:
+  - layer: /BanDog
+    role: frontline deterministic input quarantine (referenced upstream perimeter layer; not part of this repository, out of scope for novel claims)
+  - layer: /Gate
+    role: execution-boundary invariants, crate yr-gates
+    commit: 9a960a8
+    frozen_paths: [src/, tests/, Cargo.toml, Cargo.lock, tools/]
+  - layer: /Fleet
+    role: MCAF deterministic control plane (mcaf-router) and Python reference harness (harness/mcaf_sim)
+    implementation_commit: "0192142"
+    manuscript_lock_commit: "2e2edf3"
+frozen_files:
+  - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md
+    sha256: 91cdbc2d23d88462d8f0f6d1b41527f7fd6fd454421396846114ca8b5184f836
+  - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_EN.md
+    sha256: 9a08c3e74c127914dd6d182850faf380844d5f868d63b0e28b42503d3865641f
+  - path: docs/mcaf/jxiv_draft/GLOSSARY_JA_EN.md
+    sha256: 1d09dbac5281c9c332a95c8cd3e33aaf341069568c14527dbd730052a7cc30d4
+  - path: docs/mcaf/SIEVE_STATE_SPACE_AUDIT_REPORT.md
+    sha256: 0249a9d55bcab7c6980bf13408e278a3761620e614a11185834152cd6740f638
+  - path: docs/mcaf/FALSIFICATION_REPORT_8358488.md
+    sha256: 4acf1319d2d32d57eaff15c58711a20c21f6feeca24ed4e39cf41dc123f1809a
+reproduction:   # run from the repository root
+  - cargo test --manifest-path mcaf-router/Cargo.toml
+  - python -I harness/mcaf_sim/test_redteam_adversarial.py
+  - python -I harness/mcaf_sim/test_falsification_8358488.py
+  - python -I harness/mcaf_sim/run_edgecases.py
+  - bash tools/audit.sh
+expected:
+  cargo_tests: "40 pass (7 falsification + 33 parity/invariant), 0 warnings"
+  redteam: "39/39"
+  falsification_python: "15/15"
+  edgecases: "407/407"
+  audit: AUDIT PASS
+  frozen_path_diff_vs_9a960a8: empty
+sieve_state_space_exploration:
+  command: "cargo build --release --example sieve_explore --manifest-path mcaf-router/Cargo.toml && ./mcaf-router/target/release/examples/sieve_explore > docs/mcaf/sieve_exploration_result.json"
+  note: "about 25 minutes and 2 GB of RAM; check with python -I harness/mcaf_sim/sieve_audit.py --explore docs/mcaf/sieve_exploration_result.json"
+  reachable_states: 2639937
+  transitions: 234954393
+  violations_P1_to_P6: 0
+scope_notes:
+  - Empirical results cover three tasks, temperature 0 and one provider route per model; N=1 T2 results are not pooled with N=3.
+  - Control-plane guarantees are deterministic properties of mcaf-router; one documented legacy exception (unbound literal True via resume) is isolated from the production entry points.
