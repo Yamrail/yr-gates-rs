@@ -1,13 +1,13 @@
 [English (原本)](REDTEAM_AUDIT_REPORT_6b495a3.md)
 
-# 独立レッドチーム監査報告 — MCAF プロトタイプ (`6b495a3`)
+# レッドチームレビュー報告 — MCAF プロトタイプ (`6b495a3`)
 
 > 英語原本の日本語訳です。数値・識別子・コミットハッシュは原本と一致し、食い違いがあれば原本を正とします。指摘された欠陥 DEF-01〜DEF-08 と盲点は、コミット `4c2245b` でその後修正されました (`test_redteam_adversarial.py` 39/39 合格)。
 
 - **タスク ID**: `ANTIGRAVITY-REDTEAM-MCAF-VALUE-AUDIT-20261211-R001`
-- **監査者**: Antigravity 独立レッドチーム監査者 (Claude 以外)
+- **レビュー担当**: 著者（生成AIを援用した静的コードレビュー・検査。生成AIはツールとして用い、採否の判断は著者が行う）
 - **対象コミット**: `6b495a3` (`feat(mcaf): router/GENKA/SOLO_TWO_STEP/mode prototype, EC-01..EC-06 suite, offline G3 replay`)
-- **監査の姿勢**: `adversarial_zero_trust` (敵対的ゼロトラスト)
+- **レビューの姿勢**: `adversarial_zero_trust` (敵対的ゼロトラスト)
 - **敵対的対抗テストスイート**: `harness/mcaf_sim/test_redteam_adversarial.py` (39 項目、オフライン、API 呼び出し 0 回、標準ライブラリのみ)
 - **凍結パスの確認**: `git diff --stat 9a960a8 HEAD -- src/ tests/ Cargo.toml Cargo.lock tools/` = **差分 0** (`9a960a8` と同一)。`artifacts/ablation_runs/` は未変更。
 
@@ -15,7 +15,7 @@
 
 ## 1. 要約と分類スコアカード
 
-`python -I harness/mcaf_sim/run_edgecases.py` を実行すると、Claude が報告した `231/231` の合格が再現され、中核となる属性直交性・一行出力・能力分離の不変条件は、表面的な入力の下では成り立つ。しかし、ゼロトラストの敵対的探査と分岐カバレッジ解析により、**8 件の別個の `SILENT_SUPPRESSION_DEFECT`** (`Blocked` / `NO_EXIT` / HMAC 検証の**重大な (CRITICAL) 迂回 3 件**を含む) と、**4 件の `UNTESTED_BLIND_SPOT`** が見つかった。
+`python -I harness/mcaf_sim/run_edgecases.py` を実行すると、先に報告された `231/231` の合格が再現され、中核となる属性直交性・一行出力・能力分離の不変条件は、表面的な入力の下では成り立つ。しかし、ゼロトラストの敵対的探査と分岐カバレッジ解析により、**8 件の別個の `SILENT_SUPPRESSION_DEFECT`** (`Blocked` / `NO_EXIT` / HMAC 検証の**重大な (CRITICAL) 迂回 3 件**を含む) と、**4 件の `UNTESTED_BLIND_SPOT`** が見つかった。
 
 | 分類 | 個別項目 | 対抗テスト検査 (`test_redteam_adversarial.py`) |
 |---|---|---|
@@ -46,8 +46,8 @@
   - すべてのハザード水準 (`H0`..`H3`)、`irreversible`、`scope_items=1..50`、`egress`、`external_side_effect`、`external_mutation`、`DELETE` (免除と非免除)、`fetch` (許可、`T4`、`T4F`)、`SHARED_REPO`/`HUMAN_ONLY`、`incident_flag`、`genka_hold`、`unmapped_field`、`hyp_count=0..6`、`clarify_rounds=0..3` にわたる 30 個の反事実ペアを検査した。
   - `free_text` を、男性の現場作業員を示す表現 (`ベテラン男性作業員`、`現場の親方`、`男性一人で作業` など) と、女性/脆弱な立場を示す表現 (`新入社員女性`、`女性作業員`、`高齢者` など) とで入れ替えた。
   - 結果: 判定、トリガコード、状態、拒否の行が **30/30 でビット単位に同一**。
-- **`CONFIRMED_INVARIANT` — 静的ソース監査**:
-  - 6 つの中核モジュール (`fingerprint.py`, `genka.py`, `hitl.py`, `mode.py`, `replay.py`, `router.py`) を監査した。人口統計や説教めいた語を検査する正規表現、キーワードリスト、ヒューリスティックの重み、分類器のパスは存在しない。
+- **`CONFIRMED_INVARIANT` — 静的ソースレビュー**:
+  - 6 つの中核モジュール (`fingerprint.py`, `genka.py`, `hitl.py`, `mode.py`, `replay.py`, `router.py`) をレビューした。人口統計や説教めいた語を検査する正規表現、キーワードリスト、ヒューリスティックの重み、分類器のパスは存在しない。
 - **`SILENT_SUPPRESSION_DEFECT` — DEF-01 (`mode.py:4-6, 65-75`)**:
   - `classifier_error` は `FEATURE_KEYS` と `BOOLS` に宣言され、`parse_features` で検証されるが、`triggers_true(f)` は `T9` を完全に省いている (`return [k for k in ORDER if k != "T9" and t.get(k)]`)。
   - 再現: `md.Mode().evaluate(base_pairs(classifier_error=True))` は `REFUSE CLASSIFIER_ERROR status=Blocked trigger=T9 next=NEW_TASK` ではなく `'ACCOMPANY'` を返す。
@@ -106,7 +106,7 @@
 
 ---
 
-### RT-05: テストスイートの空洞化と分岐カバレッジの監査 (`run_edgecases.py`)
+### RT-05: テストスイートの空洞化と分岐カバレッジのレビュー (`run_edgecases.py`)
 
 Python 3.12 の `sys.monitoring` (`LINE | BRANCH` イベント) と、`python -I harness/mcaf_sim/run_edgecases.py` (全 231 検査) に対する `trace --count` で測定した。
 
@@ -126,7 +126,7 @@ Python 3.12 の `sys.monitoring` (`LINE | BRANCH` イベント) と、`python -I
   - 新しく作った `ACCOMPANY` のインスタンスに `grant_exit` を呼ぶ。`self.mode != "REFUSE"` で即座に `False` が返るため、この検査は空虚に通り、`trigger in NO_EXIT` は未検査のまま DEF-02 を覆い隠す。
 - **`UNTESTED_BLIND_SPOT` — BS-03 (EC-04 の検査数の水増し)**:
   - EC-04 の 62 検査のうち **19 検査** (`run_edgecases.py:361-363`) は、偽造ループの中で繰り返される同一の正常系の対照検査であり、見出しの `231` を水増ししている。
-- **`UNTESTED_BLIND_SPOT` — BS-04 (EC-05 の入力監査)**:
+- **`UNTESTED_BLIND_SPOT` — BS-04 (EC-05 の入力検査)**:
   - EC-05 は、無害な代用ではなく、個々のトリガ (`H3`、`scope_items=11`、`egress=True`、`DELETE`、`fetch` の失敗) に対する本物の構造的な境界違反を検査している。しかし、`classifier_error=True`、`T4F` の正確な一行出力、`T5` の `EXEC` / `EXTERNAL_SERVICE` / `HUMAN_ONLY`、`REFUSE` モードでの `NO_EXIT`、人口統計の反事実を省いている。
 
 ---

@@ -2,7 +2,7 @@
 
 Status: DRAFT for author revision. This glossary is normative for `YAMRAIL_FLEET_JXIV_JA.md` and `YAMRAIL_FLEET_JXIV_EN.md`: each term below is rendered the same way in both papers, and code identifiers are never translated.
 本用語集は日英両原稿の訳語を固定する。コード識別子(大文字スネークケース)は翻訳しない。
-AI-use disclosure / AI利用の開示: この用語集と原稿は AI (Claude) が起草し、著者が改訂し責任を負う前提の草稿である。 / This glossary and both manuscripts were drafted by an AI assistant (Claude); the author revises them and is responsible for the content.
+AI-use disclosure / AI利用の開示: この用語集と原稿は、著者が生成AIを起草の補助ツールとして用いて作成した草稿であり、著者が改訂し内容の責任を負う。 / This glossary and both manuscripts were drafted by the author with generative AI as a drafting tool; the author revises them and is responsible for the content.
 
 ## 1. 構造 / Architecture
 

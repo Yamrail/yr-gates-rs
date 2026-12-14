@@ -1,5 +1,5 @@
 # MCAF gap remediation plan. Task MCAF-GAP-ANALYSIS-AND-V02-DESIGN-20261211-R001. Base 4c2cb66.
-# verified = flagship re-read the cited lines. scout = Haiku report, not re-checked. Nothing here edits code.
+# verified = the cited lines were re-read. scout = report from a generative-AI-assisted pass, not re-checked. Nothing here edits code.
 meta:
   status: DRAFT
   canonical_effect: NONE

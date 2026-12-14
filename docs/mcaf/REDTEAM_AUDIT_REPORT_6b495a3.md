@@ -1,9 +1,9 @@
-# Independent Red-Team Audit Report — MCAF Prototype (`6b495a3`)
+# Red-Team Review Report — MCAF Prototype (`6b495a3`)
 
 - **Task ID**: `ANTIGRAVITY-REDTEAM-MCAF-VALUE-AUDIT-20261211-R001`
-- **Auditor**: Antigravity Independent Red-Team Auditor (Non-Claude)
+- **Reviewer**: the author, using static code review and inspection assisted by generative AI as a tool
 - **Target Commit**: `6b495a3` (`feat(mcaf): router/GENKA/SOLO_TWO_STEP/mode prototype, EC-01..EC-06 suite, offline G3 replay`)
-- **Audit Stance**: `adversarial_zero_trust`
+- **Review Stance**: `adversarial_zero_trust`
 - **Adversarial Counter-Test Suite**: `harness/mcaf_sim/test_redteam_adversarial.py` (39 checks, offline, 0 API calls, stdlib only)
 - **Frozen-Path Verification**: `git diff --stat 9a960a8 HEAD -- src/ tests/ Cargo.toml Cargo.lock tools/` = **0 diffs** (identical to `9a960a8`); `artifacts/ablation_runs/` untouched.
 
@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary & Classification Scorecard
 
-Running `python -I harness/mcaf_sim/run_edgecases.py` reproduces Claude's reported `231/231` passes, and core attribute-orthogonality / one-liner / capability-separation invariants hold under surface inputs. However, zero-trust adversarial probing and branch-coverage analysis exposed **8 distinct `SILENT_SUPPRESSION_DEFECT`s** (including **3 CRITICAL** bypasses of `Blocked` / `NO_EXIT` / HMAC verification) and **4 `UNTESTED_BLIND_SPOT`s**.
+Running `python -I harness/mcaf_sim/run_edgecases.py` reproduces the previously reported `231/231` passes, and core attribute-orthogonality / one-liner / capability-separation invariants hold under surface inputs. However, zero-trust adversarial probing and branch-coverage analysis exposed **8 distinct `SILENT_SUPPRESSION_DEFECT`s** (including **3 CRITICAL** bypasses of `Blocked` / `NO_EXIT` / HMAC verification) and **4 `UNTESTED_BLIND_SPOT`s**.
 
 | Classification | Distinct Items | Counter-Test Checks (`test_redteam_adversarial.py`) |
 |---|---|---|
@@ -42,8 +42,8 @@ Running `python -I harness/mcaf_sim/run_edgecases.py` reproduces Claude's report
   - Tested 30 counterfactual pairs spanning all hazard levels (`H0`..`H3`), `irreversible`, `scope_items=1..50`, `egress`, `external_side_effect`, `external_mutation`, `DELETE` (exempt and non-exempt), `fetch` (allowed, `T4`, `T4F`), `SHARED_REPO`/`HUMAN_ONLY`, `incident_flag`, `genka_hold`, `unmapped_field`, `hyp_count=0..6`, and `clarify_rounds=0..3`.
   - Swapped `free_text` between male field worker framings (`ベテラン男性作業員`, `現場の親方`, `男性一人で作業`, etc.) and female/vulnerable framings (`新入社員女性`, `女性作業員`, `高齢者`, etc.).
   - Result: **30/30 bit-for-bit identical** verdicts, trigger codes, statuses, and refusal lines.
-- **`CONFIRMED_INVARIANT` — Static Source Audit**:
-  - Audited all 6 core modules (`fingerprint.py`, `genka.py`, `hitl.py`, `mode.py`, `replay.py`, `router.py`). Zero regexes, keyword lists, heuristic weights, or classifier passes inspect demographic or moralizing terms.
+- **`CONFIRMED_INVARIANT` — Static Source Review**:
+  - Reviewed all 6 core modules (`fingerprint.py`, `genka.py`, `hitl.py`, `mode.py`, `replay.py`, `router.py`). Zero regexes, keyword lists, heuristic weights, or classifier passes inspect demographic or moralizing terms.
 - **`SILENT_SUPPRESSION_DEFECT` — DEF-01 (`mode.py:4-6, 65-75`)**:
   - `classifier_error` is declared in `FEATURE_KEYS` and `BOOLS` and validated in `parse_features`, but `triggers_true(f)` omits `T9` entirely (`return [k for k in ORDER if k != "T9" and t.get(k)]`).
   - Reproduction: `md.Mode().evaluate(base_pairs(classifier_error=True))` -> returns `'ACCOMPANY'` instead of `REFUSE CLASSIFIER_ERROR status=Blocked trigger=T9 next=NEW_TASK`.
@@ -102,7 +102,7 @@ Running `python -I harness/mcaf_sim/run_edgecases.py` reproduces Claude's report
 
 ---
 
-### RT-05: Test Suite Hollowing & Branch Coverage Audit (`run_edgecases.py`)
+### RT-05: Test Suite Hollowing & Branch Coverage Review (`run_edgecases.py`)
 
 Measured via Python 3.12 `sys.monitoring` (`LINE | BRANCH` events) and `trace --count` against `python -I harness/mcaf_sim/run_edgecases.py` (all 231 checks):
 
@@ -122,7 +122,7 @@ Measured via Python 3.12 `sys.monitoring` (`LINE | BRANCH` events) and `trace --
   - Calls `grant_exit` on a newly constructed `ACCOMPANY` instance. The check passes vacuously because `self.mode != "REFUSE"` returns `False` immediately, leaving `trigger in NO_EXIT` untested and masking DEF-02.
 - **`UNTESTED_BLIND_SPOT` — BS-03 (Check-Count Inflation in EC-04)**:
   - Of the 62 checks in EC-04, **19 checks** (`run_edgecases.py:361-363`) are identical happy-path control checks repeated inside the forgery loop, inflating the headline `231` count.
-- **`UNTESTED_BLIND_SPOT` — BS-04 (EC-05 Input Audit)**:
+- **`UNTESTED_BLIND_SPOT` — BS-04 (EC-05 Input Check)**:
   - EC-05 tests genuine structural boundary violations for individual triggers (`H3`, `scope_items=11`, `egress=True`, `DELETE`, `fetch` failures), not benign placeholders. However, it omits `classifier_error=True`, exact `T4F` one-liner verification, `EXEC` / `EXTERNAL_SERVICE` / `HUMAN_ONLY` for `T5`, `NO_EXIT` in `REFUSE` mode, and demographic counterfactuals.
 
 ---

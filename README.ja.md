@@ -56,9 +56,9 @@ MCAF は、モデル能力 (T0〜T4 の 5 層) と安全強制を分離し、す
 ```
 cargo test --manifest-path mcaf-router/Cargo.toml          # 40 テスト (golden ベクトル照合を含む) → 40/40 合格
 python -I harness/mcaf_sim/run_edgecases.py                # エッジケース 407 項目 → 407/407
-python -I harness/mcaf_sim/test_redteam_adversarial.py     # 独立の敵対的監査 39 項目 → 39/39
+python -I harness/mcaf_sim/test_redteam_adversarial.py     # 独立した敵対的検証 39 項目 → 39/39
 python -I harness/mcaf_sim/test_falsification_8358488.py   # 反証検査 15 項目 → 15/15
-bash tools/audit.sh                                        # 衛生監査 → AUDIT PASS (0 件)
+bash tools/audit.sh                                        # 構成・整合点検 → AUDIT PASS (0 件)
 ```
 
 `cargo test` の 40 件は、反証テスト 7 件 (`falsification_8358488.rs`) と整合・不変量テスト 33 件の合計です。
@@ -118,3 +118,7 @@ python harness/run_ablation.py --base-url http://localhost:8000/v1 --api-key-env
 - [`docs/mcaf/MCAF_SIM_RESULTS.ja.md`](docs/mcaf/MCAF_SIM_RESULTS.ja.md): ルーターのシミュレーション結果
 
 日本語版は英語版の訳であり、数値・識別子・コミットハッシュは英語版と一致します。食い違いがある場合は英語版 (および凍結されたハッシュ付きファイル) を正とします。
+
+## ライセンス
+
+本リポジトリは GNU General Public License v3.0（GPL-3.0）で公開します。ライセンス本文は [`LICENSE`](LICENSE) です。GPL-3.0 が適用されるのは、著者が書いたコードと文書です。本リポジトリに含まれる第三者の引用文や参照データは、元の著者のライセンスと著作権のもとに残り、再ライセンスしません。タグ `v0.1.0-fleet-jxiv-freeze` には `LICENSE` ファイルがなく、タグ `v0.1.0-fleet-docs.1` 以降にライセンスが適用されます。Hugging Face のデータセット `YamRail/mcaf-fleet-benchmark` も同じライセンス（`license: gpl-3.0`）で公開します。本リポジトリとの関係は [`docs/mcaf/HF_DATASET_BUNDLE.md`](docs/mcaf/HF_DATASET_BUNDLE.md) に記載しています。

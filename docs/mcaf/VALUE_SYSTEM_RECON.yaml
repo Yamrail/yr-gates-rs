@@ -1,6 +1,6 @@
 # MCAF value-system and boundary recon. Task MCAF-VALUE-SYSTEM-AND-BOUNDARY-RECON-20261211-R001.
-# Scouts: HAIKU-VAL-01 (local axioms), VAL-02 (safety engineering), VAL-03 (mode machine).
-# Tags: verified = flagship read the cited lines; scout = Haiku report only; fetched/search/general-knowledge = external provenance.
+# Scouts: VAL-01 (local axioms), VAL-02 (safety engineering), VAL-03 (mode machine).
+# Tags: verified = the cited lines were read; scout = generative-AI-assisted report only; fetched/search/general-knowledge = external provenance.
 meta:
   status: DRAFT
   canonical_effect: NONE

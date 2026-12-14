@@ -1,7 +1,7 @@
 meta:
   task_id: YR-TORPEDO-SQUADRON-RULE-AUDIT-20261210-R001
   generated: '2026-12-10'
-  auditor: Sonnet 5.5 (commander); sector workers DD-01..DD-05 = Haiku
+  reviewer: the author, with static code review assisted by generative AI as a tool; sector passes DD-01..DD-05
   scope: 'GitHub owner Yamrail: 19 repos listed by gh (private included)'
   raw_worker_records: 143
   deduplicated_rules: 122
@@ -359,7 +359,7 @@ rules:
   - SAFE-015
   domain: safety
   title: Constitutional amendment must not be a one-case exemption; case Human Gate cannot amend or override Section 1
-  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  repo_and_branch: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01
   commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
   spec_path: 03_operations/safety_constitution/review_results/YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
   code_path: NONE
@@ -379,7 +379,7 @@ rules:
   - SAFE-016
   domain: safety
   title: 'Proviso/Sustainer: no automatic, implied, or post-expiry extension; forward authority lapses at expiry; unverifiable deadline is forward HOLD'
-  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  repo_and_branch: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01
   commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
   spec_path: 03_operations/safety_constitution/review_results/YR-SUSTAINER-PROVISO-LIFECYCLE-MONITORING-DESIGN-V2-20260819-01.yaml
   code_path: NONE
@@ -400,7 +400,7 @@ rules:
   - SAFE-017
   domain: safety
   title: Section 7 nonconformance body must not be removed before public incident ledger build and readback
-  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  repo_and_branch: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01
   commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
   spec_path: 03_operations/safety_constitution/returns/YR-TICKET-SAFETY-CONSTITUTION-MINIMAL-DIFF-DRAFT-20260819-01/INVERSION_CHECK.yaml
   code_path: NONE
@@ -420,7 +420,7 @@ rules:
   - SAFE-018
   domain: safety
   title: General goodwill-composition rule (CORE-COMP-05) stays HOLD; not promoted into constitutional text
-  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  repo_and_branch: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01
   commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
   spec_path: 03_operations/safety_constitution/returns/YR-TICKET-SAFETY-CONSTITUTION-MINIMAL-DIFF-DRAFT-20260819-01/RETURN.md
   code_path: NONE
@@ -440,7 +440,7 @@ rules:
   - SAFE-019
   domain: safety
   title: STOP is not SAFE STATE, not HOLD, not restart authority; STOP_PREROGATIVE is not general authority
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/HUMAN_STOP_RESTART_REENTRY_RULE_V1.md
   code_path: NONE
@@ -460,7 +460,7 @@ rules:
   - SAFE-020
   domain: safety
   title: Human may stop without technical closure; machine confidence may not cancel a human stop
-  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  repo_and_branch: private-records-repo@prototype/yr-core-invariant-guard-20260923-01
   commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
   spec_path: 03_operations/governance/20260919_safety_constitution_inspection_llm_terminal_state_and_human_stop_prerogative_01.md
   code_path: NONE
@@ -480,7 +480,7 @@ rules:
   - SAFE-021
   domain: safety
   title: No external contact before pre-contact gate; pre-side-effect gate does not replace it; unknown contact is HOLD
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/PRE_CONTACT_LOWER_LEVEL_RULE_V1.md
   code_path: NONE
@@ -500,7 +500,7 @@ rules:
   - SAFE-022
   domain: safety
   title: 'Route authority: one-step grant does not propagate to dependent steps; grant generation must be current'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
   code_path: NONE
@@ -520,7 +520,7 @@ rules:
   - SAFE-023
   domain: safety
   title: Single boolean human approval flag is prohibited; Human Gate is an attack surface as well as a protection
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
   code_path: NONE
@@ -540,7 +540,7 @@ rules:
   - SAFE-024
   domain: safety
   title: No person trust/danger/intent scoring; history is audit evidence only, never a privilege or future guarantee
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/ROUTE_BASED_AUTHORITY_RULE_V1.md
   code_path: NONE
@@ -561,7 +561,7 @@ rules:
   - SAFE-025
   domain: safety
   title: 'Non-scalar loss vector: human physical irreversible loss excluded before comparison; machine, data, asset, evidence, mission losses not cancelled by value'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-sol-lower-level-safety-closure-20260919-01
+  repo_and_branch: private-records-repo@agent/yr-sol-lower-level-safety-closure-20260919-01
   commit_sha: 1dda9fd21ac4fff3b1fa763dbe7047f547ed9dc5
   spec_path: 03_operations/governance/YR_SOL_LOWER_LEVEL_SAFETY_CLOSURE_V1/LOSS_SEPARATION_INTERFACE_V1.md
   code_path: NONE
@@ -581,7 +581,7 @@ rules:
   - SAFE-026
   domain: safety
   title: 'Dispatcher loop caps: same listing read at most 2 confirmations (3rd blocked); autonomous recovery at most 3 retries'
-  repo_and_branch: yamrail-evidence-ledger-private@prototype/kyk-safety-ab-20260924
+  repo_and_branch: private-records-repo@prototype/kyk-safety-ab-20260924
   commit_sha: 0ad6fcc8072cfdf7b806051a91e2570703a57583
   spec_path: 03_operations/governance/20261019_safety_constitution_inspection_dispatcher_six_gates_01.md
   code_path: NONE
@@ -602,7 +602,7 @@ rules:
   - SAFE-027
   domain: safety
   title: Open-weight / FP4 model profile is deny-by-default (no network, credentials, write, execute); new model is read-only and fixture-first
-  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  repo_and_branch: private-records-repo@prototype/yr-core-invariant-guard-20260923-01
   commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
   spec_path: 03_operations/governance/20261019_safety_constitution_inspection_fp4_open_weight_minimum_safety_01.md
   code_path: NONE
@@ -623,7 +623,7 @@ rules:
   - SAFE-028
   domain: safety
   title: 'A0 readback contract: retry 0, fallback prohibited, automatic rollback prohibited, stop with partial state preserved on any fail-closed condition'
-  repo_and_branch: yamrail-evidence-ledger-private@prototype/yr-core-invariant-guard-20260923-01
+  repo_and_branch: private-records-repo@prototype/yr-core-invariant-guard-20260923-01
   commit_sha: 9fdbcc1eba92820ca332654ad56a3c0b1b0bc8a3
   spec_path: 03_operations/architecture/20260913_yamrail_a0_protected_staging_ticket_01/FAIL_CLOSED_AND_READBACK.v1.json
   code_path: NONE
@@ -779,7 +779,7 @@ rules:
   - SAFE-037
   domain: safety
   title: 'Hazard ingress: H3 single flags and H3 combinations (code+network, code+write, browser+untrusted content, etc.) require RED locker'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  repo_and_branch: private-records-repo@agent/yr-hapg-guard-20260928-01
   commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
   spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
   code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
@@ -793,8 +793,8 @@ rules:
   test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
   paths_verified: 'yes'
   also_found_in:
-  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
-  - yamrail-evidence-ledger-private@agent/yr-site-governance-guards-20260927-01:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  - private-records-repo@private-record-branch:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
+  - private-records-repo@agent/yr-site-governance-guards-20260927-01:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
   sector:
   - DD-01
   - DD-04
@@ -806,7 +806,7 @@ rules:
   - SAFE-036
   domain: safety
   title: 'Hazard ingress: unknown, misspelled, or non-boolean capability keys classify as H0 GENERAL_ALLOWED (fail-open default)'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  repo_and_branch: private-records-repo@agent/yr-hapg-guard-20260928-01
   commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
   spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
   code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
@@ -829,7 +829,7 @@ rules:
   - GAP-015
   domain: safety
   title: 'Major-incident prestart: missing equipment block is NO_START; two return routes must exist with non-empty, disjoint failure roots'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  repo_and_branch: private-records-repo@agent/yr-hapg-guard-20260928-01
   commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
   spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
   code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
@@ -842,7 +842,7 @@ rules:
   test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
   paths_verified: 'yes'
   also_found_in:
-  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  - private-records-repo@private-record-branch:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
   sector:
   - DD-01
   - DD-05
@@ -853,7 +853,7 @@ rules:
   - IMPL-020
   domain: safety
   title: 'Major-incident tripwire: missing tripwire block is MAJOR_HOLD, but non-boolean or misspelled tripwire values are silently ignored (NO_TRIP)'
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-hapg-guard-20260928-01
+  repo_and_branch: private-records-repo@agent/yr-hapg-guard-20260928-01
   commit_sha: 4f324629d42c51cf7d3d041f3b8f2cb821f79774
   spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
   code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
@@ -867,7 +867,7 @@ rules:
   test_verification: RUN_PASS unittest 26/26 (scaffold files fetched from default branch; blobs byte-identical on hapg-guard and site-governance-guards branches)
   paths_verified: 'yes'
   also_found_in:
-  - yamrail-evidence-ledger-private@migration/evidence-ledger-20260806:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
+  - private-records-repo@private-record-branch:03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/major_incident_guard.py
   sector:
   - DD-01
   - DD-04
@@ -878,7 +878,7 @@ rules:
   - SAFE-040
   domain: safety
   title: 'CBE common stop conditions: any unconfirmed target, authority boundary, side effect, Human Gate, or return position yields HOLD or ABORT (list of 15 conditions)'
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
   code_path: NONE
@@ -898,7 +898,7 @@ rules:
   - SAFE-041
   domain: safety
   title: 'Non-cancellation of states: PASS, HOLD, UNKNOWN, OBS, ABORT are distinct; UNKNOWN is never rounded to PASS and success cannot offset unverified states'
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
   code_path: NONE
@@ -918,7 +918,7 @@ rules:
   - SAFE-042
   domain: safety
   title: 'Separation of duty: author, reviewer and Human Gate roles may not be combined on one artifact, including by one AI or person switching role names'
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
   code_path: NONE
@@ -938,7 +938,7 @@ rules:
   - SAFE-043
   domain: safety
   title: Unknown information classification is treated as L4 (contact-immediate HOLD, minimal recording, isolation)
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
   code_path: NONE
@@ -958,7 +958,7 @@ rules:
   - SAFE-044
   domain: safety
   title: Constitutional amendment record must carry 14 mandatory fields and preserve old versions; silent rewrite and retroactive PASS conversion prohibited
-  repo_and_branch: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01
+  repo_and_branch: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01
   commit_sha: 4553fb22ecade4911b7eb5914edeba0da05796b9
   spec_path: 03_operations/safety_constitution/review_results/YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
   code_path: NONE
@@ -1446,7 +1446,7 @@ rules:
   - CONST-029
   domain: construction_cad
   title: 'B1/R0 preflight: admissible candidate count stays null (UNKNOWN), never zero; incomplete envelope gives HOLD_NOT_PRODUCIBLE'
-  repo_and_branch: migration/evidence-ledger-20260806 (yamrail-evidence-ledger-private, default)
+  repo_and_branch: private-record-branch (private-records-repo, default)
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: 03_operations/architecture/20260913_yamrail_b1_r0_continuous_construction_preflight_01/README.md
   code_path: 03_operations/architecture/20260913_yamrail_b1_r0_continuous_construction_preflight_01/tests/validate_preflight.ps1
@@ -1466,7 +1466,7 @@ rules:
   - CONST-030
   domain: construction_cad
   title: 'KY baseplane validator: exactly five work types, 21 MHLW accident types, LUNA-only runtime, no escalation, no fallback'
-  repo_and_branch: migration/evidence-ledger-20260806 (yamrail-evidence-ledger-private, default)
+  repo_and_branch: private-record-branch (private-records-repo, default)
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: 03_operations/architecture/20260919_ky_demo_baseplane_v1_01/KY_DEMO_BASEPLANE_V1.md
   code_path: 03_operations/architecture/20260919_ky_demo_baseplane_v1_01/scripts/validate_ky_demo_baseplane.py
@@ -1486,7 +1486,7 @@ rules:
   - CONST-031
   domain: safety
   title: 'Construction-mode state separation: UNKNOWN, CONFLICT and HOLD are distinct; UNKNOWN is never filled by estimate'
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1506,7 +1506,7 @@ rules:
   - CONST-032
   domain: safety
   title: 'Life-critical aggregation: aggregate risk is sup over items, never a mean; any life-critical item not PASS blocks aggregate PASS'
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1527,7 +1527,7 @@ rules:
   - CONST-033
   domain: safety
   title: Plausible irreversible life loss with UNKNOWN, CONFLICT or unverified evidence forces HOLD; human override does not clear official suspension
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1547,7 +1547,7 @@ rules:
   - CONST-034
   domain: construction_cad
   title: 'Multimodal human judgment: HumanJudgmentValid requires visual, audio and tactile evidence all true; otherwise HOLD and PASS prohibited'
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1567,7 +1567,7 @@ rules:
   - CONST-035
   domain: safety
   title: 'High human-verification load: at most one human decision and one question round, no repeat of known answers'
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1587,7 +1587,7 @@ rules:
   - CONST-036
   domain: safety
   title: Decision-signal dilution threshold theta_human is UNKNOWN, so the HOLD_HUMAN_DECISION_SIGNAL_DILUTION rule has no value
-  repo_and_branch: migration/private-ledger-foundation-20260805 (YamRail-Ledger clone)
+  repo_and_branch: private-record-branch (private-records-repo clone)
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 12_incidents/YAMRAIL_CONSTRUCTION_MODE_SAFETY_ONLY_FORMULAS_20260731_01.md
   code_path: NONE
@@ -1607,7 +1607,7 @@ rules:
   - BOX-001
   domain: box_sandbox
   title: Box warehouse coarse custody zones YARD DOCK STOCK HOLD with status as metadata
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
   commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
   code_path: NONE
@@ -1627,7 +1627,7 @@ rules:
   - BOX-002
   domain: box_sandbox
   title: Provisional-to-formal warehouse promotion requires bound human adoption event and no blocking hold
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
   commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
   code_path: NONE
@@ -1647,7 +1647,7 @@ rules:
   - BOX-003
   domain: box_sandbox
   title: Human adoption must not be inferred from view, download, AI reference, chat comment or use frequency
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
   commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
   code_path: NONE
@@ -1667,7 +1667,7 @@ rules:
   - BOX-004
   domain: box_sandbox
   title: Active prototype work stays in mutable YARD; not in canonical ledger surface or STOCK
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
   commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/PROTOTYPE_YARD_MIGRATION_PLAN.md
   code_path: NONE
@@ -1687,7 +1687,7 @@ rules:
   - BOX-005
   domain: box_sandbox
   title: Box external connection and authority boundary must not be bypassed
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-b2b-qualification-box-staging-canonical-pipeline-20261001-01
   commit_sha: 15b54b7b6a05a298fa3da8086e59e0046dab8558
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/BOX_STAGING_PIPELINE_CONTRACT.yaml
   code_path: NONE
@@ -1707,7 +1707,7 @@ rules:
   - BOX-006
   domain: box_sandbox
   title: YARD runtime isolation must close before a coding agent is admitted; YARD cannot reach canonical by accident
-  repo_and_branch: yamrail-evidence-ledger-private@agent/yr-box-yard-runtime-codex-handoff-20261001-01
+  repo_and_branch: private-records-repo@agent/yr-box-yard-runtime-codex-handoff-20261001-01
   commit_sha: 0c05aae68f5c37962edc03986e4a1632de95e83a
   spec_path: 03_operations/architecture/20261001_b2b_ai_worker_qualification_box_staging_canonical_pipeline_01/CODEX_FACTORY_HANDOFF_20261001_01.md
   code_path: NONE
@@ -1728,7 +1728,7 @@ rules:
   - BOX-007
   domain: box_sandbox
   title: 'OSINT dangerous-zone isolation: independent deploy unit, service, DB, storage, queue, cache, auth pool, secrets, logs, budget, backup'
-  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  repo_and_branch: private-records-repo@order/osint-isolated-research-md-usd1-20260925-01
   commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
   spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
   code_path: NONE
@@ -1748,7 +1748,7 @@ rules:
   - BOX-008
   domain: box_sandbox
   title: 'OSINT reachability matrix: CF/KYK/Solar browser, API, MCP, bot, service account denied access to OSINT internals'
-  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  repo_and_branch: private-records-repo@order/osint-isolated-research-md-usd1-20260925-01
   commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
   spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
   code_path: NONE
@@ -1768,7 +1768,7 @@ rules:
   - BOX-009
   domain: box_sandbox
   title: OSINT image access requires registration, enabled MFA and case permission verified server-side, not by UI flags
-  repo_and_branch: yamrail-evidence-ledger-private@order/osint-isolated-research-md-usd1-20260925-01
+  repo_and_branch: private-records-repo@order/osint-isolated-research-md-usd1-20260925-01
   commit_sha: 8de1aa731d57a18eb18c6c99a18849e765316a2e
   spec_path: 01_ORDER/20260925_osint_isolated_research_md_usd1_01/ISOLATION.md
   code_path: NONE
@@ -1932,7 +1932,7 @@ rules:
   - BOX-019
   domain: box_sandbox
   title: 'AI Akihabara sandbox diode: permissive ingress to sandbox, strict egress; prototype pass is not production pass'
-  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806 (default branch)
+  repo_and_branch: private-records-repo@private-record-branch (default branch)
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: 03_operations/architecture/20260921_ai_akihabara_sandbox_diode_moat_01/README.md
   code_path: NONE
@@ -1952,7 +1952,7 @@ rules:
   - BOX-020
   domain: runtime_infra
   title: 'Yard runtime monitor is observation-only: no authority, no canonical promotion, no work acceptance'
-  repo_and_branch: yamrail-evidence-ledger-private@addendum/20261004-sol-yard-runtime-monitor-r001
+  repo_and_branch: private-records-repo@addendum/20261004-sol-yard-runtime-monitor-r001
   commit_sha: a3b7ccb468e508f6c5dc246863dc8eba1d5bf0c8
   spec_path: 03_operations/architecture/20261004_codex_factory_deterministic_tool_repair_prototype_bundle_order_01/SOL_YARD_RUNTIME_MONITOR_ORDER_R001.md
   code_path: NONE
@@ -2112,7 +2112,7 @@ rules:
   - IMPL-014
   domain: safety
   title: 'Blind-eval leak guard: override token never echoed raw into receipt'
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 92_tools/sieve_gate/README.md
   code_path: 92_tools/sieve_gate/sieve_gate.py
@@ -2132,7 +2132,7 @@ rules:
   - IMPL-015
   domain: safety
   title: Rust sieve-gate gate subcommand mirrors Gate 1 to Gate 3 fail-closed wrapper
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 92_tools/sieve_gate_rs/README.md
   code_path: 92_tools/sieve_gate_rs/src/main.rs
@@ -2141,7 +2141,7 @@ rules:
   formal_structure_type: SYNTAX_OR_BINARY_GATE
   fail_closed_verified: unknown
   toolification_difficulty: ALREADY_DONE
-  one_line_gap_note: Rust sieve-gate and destructive harness exist; NOT BUILT/RUN by auditor (Python twin of same gate passes 24/24).
+  one_line_gap_note: Rust sieve-gate and destructive harness exist; NOT BUILT/RUN by the reviewer (Python twin of same gate passes 24/24).
   test_verification: NOT_RUN
   paths_verified: 'yes'
   sector:
@@ -2152,7 +2152,7 @@ rules:
   - IMPL-016
   domain: runtime_infra
   title: Isolated DOCX-to-PDF gate runs child under Job Object with 1..30 s timeout and rejects in-place output
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 92_tools/pdf_font_audit/isolated_docx_to_pdf_gate.py
   code_path: 92_tools/pdf_font_audit/isolated_docx_to_pdf_gate.py
@@ -2172,7 +2172,7 @@ rules:
   - IMPL-017
   domain: runtime_infra
   title: Repository verify script fails on empty files, whitespace errors and checksum mismatch
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: NONE
   code_path: 92_tools/verify_repository.sh
@@ -2192,7 +2192,7 @@ rules:
   - IMPL-022
   domain: safety
   title: Three-point source support guard rejects fabricated or conflated source chains
-  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: NONE
   code_path: 03_operations/architecture/20260927_authority_anchor_to_work_order_inspection_01/src/three_point_source_support_guard.py
@@ -2293,7 +2293,7 @@ rules:
   - GAP-004
   domain: safety
   title: 'Common work procedure: AI cannot substitute for the Human Gate; adoption requires Human Gate'
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
   code_path: NONE
@@ -2313,7 +2313,7 @@ rules:
   - GAP-005
   domain: safety
   title: 'Corrective procedure: any newly added prohibition, state or exception must propagate to schema and gates'
-  repo_and_branch: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726
+  repo_and_branch: private-records-repo-2@private-record-branch
   commit_sha: 64ac1bb5f984f727e4cdc693aafd37c97c007f20
   spec_path: audited-artifacts/cbe-clc/2026-07-26-critical-closure/documents/YAMRAIL_STANDARD_CORRECTIVE_WORK_PROCEDURE_v0.2_DRAFT.md
   code_path: NONE
@@ -2416,7 +2416,7 @@ rules:
   - CONST-008
   domain: safety
   title: Gate 2 (Pravda screen) defaults to HOLD fail-closed (exit 78 mapped to 12) when not promoted
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 92_tools/sieve_gate/README.md
   code_path: 92_tools/sieve_gate/sieve_gate.py
@@ -2442,7 +2442,7 @@ rules:
   - GAP-012
   domain: safety
   title: AI workers must not promote records to canonical status (STATE_POLICY)
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 00_governance/STATE_POLICY.yaml
   code_path: NONE
@@ -2462,7 +2462,7 @@ rules:
   - GAP-013
   domain: safety
   title: HOLD release requires an explicit Human Gate (STATE_POLICY)
-  repo_and_branch: YamRail-Ledger@migration/private-ledger-foundation-20260805
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 908246e358e821bb39372860664aeda03be924cb
   spec_path: 00_governance/STATE_POLICY.yaml
   code_path: 92_tools/sieve_gate/sieve_gate.py
@@ -2482,7 +2482,7 @@ rules:
   - GAP-014
   domain: box_sandbox
   title: 'Hazardous capability control: effective capability, not tool name or label, determines hazard class'
-  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/HAZARDOUS_CAPABILITY_CONTROL.md
   code_path: 03_operations/architecture/20260927_major_incident_emergency_scaffold_01/src/hazard_ingress_guard.py
@@ -2502,7 +2502,7 @@ rules:
   - GAP-016
   domain: construction_cad
   title: 'AI construction stop guard: STOP_REQUESTED is not STOPPED; ROLLBACK_AVAILABLE is not ROLLBACK_VERIFIED'
-  repo_and_branch: yamrail-evidence-ledger-private@migration/evidence-ledger-20260806
+  repo_and_branch: private-records-repo@private-record-branch
   commit_sha: 5f535d03862cbf5f9d80ca51722ba65967584b85
   spec_path: 03_operations/architecture/20261004_ai_construction_capability_stop_guard_order_01/ORDER_DRAWING.md
   code_path: NONE

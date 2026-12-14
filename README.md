@@ -71,3 +71,6 @@ The ablation harness is `harness/run_ablation.py`; recorded runs are in `artifac
 
 These are drafts for author revision (AI-assisted, not peer reviewed). Results are scoped to three tasks, temperature 0 and one provider route per model.
 
+## License
+
+This repository is released under the GNU General Public License v3.0 (GPL-3.0); the license text is in [`LICENSE`](LICENSE). GPL-3.0 applies to the code and documents written by the author. Third-party quotations and reference data included in this repository remain under the licenses and copyrights of their original authors and are not relicensed. The tag `v0.1.0-fleet-jxiv-freeze` does not contain a `LICENSE` file; the license applies from tag `v0.1.0-fleet-docs.1`. The Hugging Face dataset `YamRail/mcaf-fleet-benchmark` is released under the same license (`license: gpl-3.0`); how it relates to this repository is described in [`docs/mcaf/HF_DATASET_BUNDLE.md`](docs/mcaf/HF_DATASET_BUNDLE.md).

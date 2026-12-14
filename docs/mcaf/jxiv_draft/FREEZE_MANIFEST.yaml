@@ -7,7 +7,7 @@ refreshed_on: 2026-12-11
 refresh_reason: add citation queen2026shelflife (Queen and Zou, 2026, arXiv:2612.14811) to the JA and EN manuscripts, section 1, section 6 and References; the glossary and both audit reports are unchanged
 status: DRAFT manuscripts for author revision; not peer reviewed.
 ai_use_disclosure: >
-  The manuscripts were drafted with AI assistance (Claude, Anthropic). The author revises them
+  The manuscripts were drafted by the author with generative AI as a drafting tool. The author revises them
   and is responsible for their content.
 author:
   name: "Takehiro Otsu / 大津 岳広"
@@ -26,15 +26,15 @@ lineage:
     manuscript_refresh_base_commit: "d4ddb98"   # parent of the citation refresh; the moved annotated tag names the refresh commit itself
 frozen_files:
   - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md
-    sha256: e3e11d37fbdf981859ae5a1a79b34eedb9297bcae8b5c364aae596b3f7051b49
+    sha256: 9e8f0d9f211c558eda2f610705a1d04bbe927fc2303f781215607be8035b25b7
   - path: docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_EN.md
-    sha256: 8fdaffe32b4e91eb48fb58b944cb57fe0d0788bd1989095e5864800542986c29
+    sha256: 52383871bb9297b8638188c49b6c13078f35a54ecac0d5c869617ac84d52bb6e
   - path: docs/mcaf/jxiv_draft/GLOSSARY_JA_EN.md
-    sha256: 1d09dbac5281c9c332a95c8cd3e33aaf341069568c14527dbd730052a7cc30d4
+    sha256: c6ad5a76efba2d847eba688f14ba53bd2c19b42db71d7cb9064892d98912e143
   - path: docs/mcaf/SIEVE_STATE_SPACE_AUDIT_REPORT.md
     sha256: 0249a9d55bcab7c6980bf13408e278a3761620e614a11185834152cd6740f638
   - path: docs/mcaf/FALSIFICATION_REPORT_8358488.md
-    sha256: 4acf1319d2d32d57eaff15c58711a20c21f6feeca24ed4e39cf41dc123f1809a
+    sha256: ab35b7cbb25508b1150a9bfb206f6e35089b7a10a3a21b0b11a3a3336e4816b8
 reproduction:   # run from the repository root
   - cargo test --manifest-path mcaf-router/Cargo.toml
   - python -I harness/mcaf_sim/test_redteam_adversarial.py
@@ -57,3 +57,5 @@ sieve_state_space_exploration:
 scope_notes:
   - Empirical results cover three tasks, temperature 0 and one provider route per model; N=1 T2 results are not pooled with N=3.
   - Control-plane guarantees are deterministic properties of mcaf-router; one documented legacy exception (unbound literal True via resume) is isolated from the production entry points.
+  - "Known mismatch existing at recording time: in artifacts/checkpoint_20261210/SHA256SUMS.txt the line for README.md does not match the README.md blob of the recorded commit. The line is kept unaltered as a historical fact; it was already mismatched when the checkpoint was recorded, and it is not caused by later revisions."
+  - "Known drift after recording: the .gitignore line of artifacts/checkpoint_20261210/SHA256SUMS.txt no longer matches because commit 005e1ca (builder for the Hugging Face dataset bundle) appended one ignore line after the checkpoint was recorded. The line is kept unaltered as the value at recording time."

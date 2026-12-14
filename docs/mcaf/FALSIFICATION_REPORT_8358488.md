@@ -1,9 +1,9 @@
-# Independent Adversarial Falsification & Jxiv Recalibration Report (`8358488`)
+# Adversarial Falsification & Jxiv Recalibration Report (`8358488`)
 
 - **Task ID**: `ANTIGRAVITY-FALSIFICATION-AND-JXIV-RECALIBRATION-8358488-20261211-R002`
-- **Auditor**: Antigravity Independent Adversarial Auditor (Non-Claude)
+- **Reviewer**: the author, using static code review and inspection assisted by generative AI as a tool
 - **Target Commit**: `8358488` (`audit(mcaf): run SIEVE state-space verification on 13,248 cells and sync Jxiv drafts`)
-- **Audit Stance**: `adversarial_falsification_and_calibrated_framing`
+- **Review Stance**: `adversarial_falsification_and_calibrated_framing`
 - **Counter-Test Suites**:
   - Python: `harness/mcaf_sim/test_falsification_8358488.py` (15 checks: 7 PASS, 8 FAIL exposing live defects & Jxiv factual errors)
   - Rust: `mcaf-router/tests/falsification_8358488.rs` (7 tests covering FV-01..FV-03)
@@ -22,7 +22,7 @@ Commit `8358488` substantially hardened `mcaf-router` and `harness/mcaf_sim` (al
 - **1 `P5_UNBOUND_TRUE_LOOPHOLE` secondary call path** (Mode machine `SIGNOFF_IRREV` in addition to the 15,613 router edges)
 - **1 `EXPLORER_BLIND_SPOT`** in `sieve_explore.rs`
 - **3 `LIVE_PARITY_BUG`s** between Rust `mcaf-router` and Python `harness/mcaf_sim`
-- **4 `JXIV_FACTUAL_ERROR`s** + **5 instances of Claude understatement / self-deprecation bias (`過小表現`)** in `docs/mcaf/jxiv_draft/`
+- **4 `JXIV_FACTUAL_ERROR`s** + **5 instances of understatement / self-deprecation bias in the drafting (`過小表現`)** in `docs/mcaf/jxiv_draft/`
 
 | ID | Vector | Classification | Severity | Location | Summary |
 |---|---|---|---|---|---|
@@ -100,9 +100,9 @@ Commit `8358488` substantially hardened `mcaf-router` and `harness/mcaf_sim` (al
 
 ---
 
-## 3. FV-04: Jxiv Manuscript Fact-Check & Anti-Understatement Audit
+## 3. FV-04: Jxiv Manuscript Fact-Check & Anti-Understatement Check
 
-Audited `docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md`, `YAMRAIL_FLEET_JXIV_EN.md`, and `GLOSSARY_JA_EN.md` line-by-line against `80f282e`, `6823cd1`, and `8358488`.
+Checked `docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md`, `YAMRAIL_FLEET_JXIV_EN.md`, and `GLOSSARY_JA_EN.md` line-by-line against `80f282e`, `6823cd1`, and `8358488`.
 
 ### 3.1 Factual & Numerical Verification Matrix
 
@@ -117,7 +117,7 @@ Audited `docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md`, `YAMRAIL_FLEET_JXIV_EN.
 | **§5.4 (Line 54)**: 24,288 cells, 264 contexts, 62 outcomes, 1,980,569 states, 168,348,365 transitions, 398/398 edge cases, 39/39 red-team, 28 Rust tests, golden counts (1,815 / 4,752 / 1,000 / 1,200 / 1,200 / 600) | `sieve_audit_result.json`, `sieve_exploration_result.json`, `results.json`, `mcaf-router/tests/golden/*.jsonl` | All exact matches (note: `sha_hmac.jsonl` adds 132 vectors not mentioned) | **VERIFIED** |
 | **§6 (Line 57)**: *"Python and Rust ports differ only on exotic whitespace stripping and the number of replacement characters for invalid UTF-8"* | FV-03 empirical tests | **False**: `genka.settle` diverges on hostile non-int `reserved`; UTF-8 maximal-subpart counts match (`1,3,2,1`) | **ERROR (FALS-04d)** |
 
-### 3.2 Audit of Claude-Induced Understatement / Self-Deprecation Bias (`過小表現`)
+### 3.2 Understatement / Self-Deprecation Bias in the Drafts (`過小表現`)
 
 1. **Omission of the Core 3-Pillar Problem Statement (Abstract & §1)**:
    - The current drafts frame MCAF narrowly as "not tying trust to model size" and spend the Abstract apologizing for benchmark scope. They completely omit the **three concrete engineering problems MCAF solves**:

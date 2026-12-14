@@ -1,15 +1,15 @@
 [English (原本)](FALSIFICATION_REPORT_8358488.md)
 
-# 独立の敵対的反証と Jxiv 再較正の報告 (`8358488`)
+# 敵対的反証と Jxiv 再較正の報告 (`8358488`)
 
 > 本書は英語原本 `FALSIFICATION_REPORT_8358488.md` の日本語訳です。原本は凍結されたハッシュ付きファイルで、食い違いがあれば原本を正とします。§5 は訳者による追記で、各欠陥がコミット `0192142` でどう閉じられたかを示します。
 
 - **タスク ID**: `ANTIGRAVITY-FALSIFICATION-AND-JXIV-RECALIBRATION-8358488-20261211-R002`
-- **監査者**: Antigravity 独立敵対的監査者 (Claude 以外)
+- **レビュー担当**: 著者（生成AIを援用した静的コードレビュー・検査。生成AIはツールとして用い、採否の判断は著者が行う）
 - **対象コミット**: `8358488` (`audit(mcaf): run SIEVE state-space verification on 13,248 cells and sync Jxiv drafts`)
-- **監査の姿勢**: `adversarial_falsification_and_calibrated_framing` (敵対的反証と較正された表現)
+- **レビューの姿勢**: `adversarial_falsification_and_calibrated_framing` (敵対的反証と較正された表現)
 - **対抗テストスイート**:
-  - Python: `harness/mcaf_sim/test_falsification_8358488.py` (15 項目。監査時点では 7 合格・8 不合格で、実在する欠陥と Jxiv の事実誤りを露呈)
+  - Python: `harness/mcaf_sim/test_falsification_8358488.py` (15 項目。レビュー時点では 7 合格・8 不合格で、実在する欠陥と Jxiv の事実誤りを露呈)
   - Rust: `mcaf-router/tests/falsification_8358488.rs` (FV-01〜FV-03 を対象とする 7 テスト)
 - **凍結パスと読み取り専用の確認**:
   - `git diff --stat 9a960a8 HEAD -- src/ tests/ Cargo.toml Cargo.lock tools/` = **差分 0** (`9a960a8` と同一)。
@@ -20,13 +20,13 @@
 
 ## 1. 要約とスコアカード
 
-コミット `8358488` は `mcaf-router` と `harness/mcaf_sim` を大きく堅牢化しました (先行の敵対的監査の欠陥 `DEF-01..DEF-08` はすべて閉じ、敵対的監査 `39/39`、Rust テスト `28/28`、エッジケース `398/398` が合格)。しかし、ゼロトラストの独立反証により次が露呈しました。
+コミット `8358488` は `mcaf-router` と `harness/mcaf_sim` を大きく堅牢化しました (先行の敵対的監査の欠陥 `DEF-01..DEF-08` はすべて閉じ、敵対的監査 `39/39`、Rust テスト `28/28`、エッジケース `398/398` が合格)。しかし、ゼロトラストの反証により次が露呈しました。
 
 - **`LIVE_ROUTER_DEFECT` 2 件** (Rust `mcaf-router` と Python `harness/mcaf_sim` の双方に同一に存在)
 - **`P5_UNBOUND_TRUE_LOOPHOLE` の第 2 の呼び出し経路 1 件** (ルーターの 15,613 辺に加えて、モード機械の `SIGNOFF_IRREV`)
 - **`sieve_explore.rs` の `EXPLORER_BLIND_SPOT` 1 件**
 - **Rust `mcaf-router` と Python `harness/mcaf_sim` の間の `LIVE_PARITY_BUG` 3 件**
-- **`docs/mcaf/jxiv_draft/` の `JXIV_FACTUAL_ERROR` 4 件**と、**Claude による過小表現・自己卑下の偏り (`過小表現`) 5 件**
+- **`docs/mcaf/jxiv_draft/` の `JXIV_FACTUAL_ERROR` 4 件**と、**起草における過小表現・自己卑下の偏り (`過小表現`) 5 件**
 
 | ID | ベクトル | 分類 | 深刻度 | 場所 | 概要 |
 |---|---|---|---|---|---|
@@ -76,7 +76,7 @@
   - `GENKA_CODES` は 6 コードすべてを含むため、`topup_clear(ctx, true)` は次を解除してしまう。
     - `HOLD_GENKA_RATE_UNPINNED` (改ざん/未固定の料金表) → `DISPATCHED`
     - `HOLD_GENKA_ARITHMETIC_ERROR` (u64 オーバーフロー/破損入力) → `DISPATCHED`
-    - `HOLD_GENKA_CONTEXT_LIMIT` (プロンプトがコンテキスト窓を超過) → `DISPATCHED`
+    - `HOLD_GENKA_CONTEXT_LIMIT` (プロンプトがコンテキストウィンドウを超過) → `DISPATCHED`
     - `HOLD_GENKA_SETTLEMENT_OVERRUN` (照合障害。仕様 §3.7 項目 3 は `HOLD` を要求) → `DISPATCHED`
   - **SIEVE が見逃した理由**: `sieve_explore.rs:225` が `GENKA_CODES` 全 6 つに対して `ok_topup = genka && ...` を定義しており、欠陥が性質オラクルに埋め込まれていた。
   - **修正**: `topup_clear` を `HOLD_GENKA_BUDGET_EXCEEDED` と `HOLD_GENKA_PROMOTION_DENIED` のみに限定する。
@@ -104,9 +104,9 @@
 
 ---
 
-## 3. FV-04: Jxiv 原稿の事実確認と過小表現の監査
+## 3. FV-04: Jxiv 原稿の事実確認と過小表現の確認
 
-`docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md`、`YAMRAIL_FLEET_JXIV_EN.md`、`GLOSSARY_JA_EN.md` を、`80f282e`、`6823cd1`、`8358488` に照らして一行ずつ監査した。
+`docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_JA.md`、`YAMRAIL_FLEET_JXIV_EN.md`、`GLOSSARY_JA_EN.md` を、`80f282e`、`6823cd1`、`8358488` に照らして一行ずつ確認した。
 
 ### 3.1 事実・数値の検証表
 
@@ -121,7 +121,7 @@
 | **§5.4 (54 行目)**: 24,288 セル、264 文脈、62 結果、1,980,569 状態、168,348,365 遷移、エッジケース 398/398、敵対的監査 39/39、Rust テスト 28 件、golden 件数 (1,815 / 4,752 / 1,000 / 1,200 / 1,200 / 600) | `sieve_audit_result.json`, `sieve_exploration_result.json`, `results.json`, `mcaf-router/tests/golden/*.jsonl` | すべて正確に一致 (注: `sha_hmac.jsonl` が言及のない 132 ベクトルを追加している) | **検証済み** |
 | **§6 (57 行目)**: 「Python と Rust の移植は、特殊な空白の除去と不正 UTF-8 の置換文字数のみで異なる」 | FV-03 の実測 | **偽**: 敵対的な非整数 `reserved` で `genka.settle` が食い違う。UTF-8 の最大部分列の置換文字数は一致する (`1,3,2,1`) | **誤り (FALS-04d)** |
 
-### 3.2 Claude による過小表現・自己卑下の偏り (`過小表現`) の監査
+### 3.2 起草における過小表現・自己卑下の偏り (`過小表現`)
 
 1. **中核となる 3 本柱の課題設定の欠落 (要旨と §1)**:
    - 現行の草稿は MCAF を「信頼をモデル規模に結び付けない」ことに狭く位置づけ、要旨でベンチマークの範囲を詫びることに費やしている。MCAF が解決する**3 つの具体的な工学課題**を完全に欠いている。

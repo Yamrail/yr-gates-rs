@@ -285,7 +285,7 @@ rt02_rule_classification_105_implemented:
     - SAFE-059
 rt03_upstream_spec_diffs:
   SAFE-039:
-    upstream_source: cbe-clc-audit-private@audit/cbe-clc-critical-closure-20260726:YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
+    upstream_source: private-records-repo-2@private-record-branch:YAMRAIL_COMMON_WORK_PROCEDURE_v0.9_DRAFT.md
       (Section 5.1)
     crate_current: Placeholder keys C01..C15
     missing_upstream_15_conditions:
@@ -305,7 +305,7 @@ rt03_upstream_spec_diffs:
     - cross_case_cross_event_or_cross_generation_contamination
     - forbidden_boundary_bypass_route_used
   SAFE-043:
-    upstream_source: yamrail-evidence-ledger-private@dispatch/safety-constitution-minimal-diff-20260819-01:YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
+    upstream_source: private-records-repo@dispatch/safety-constitution-minimal-diff-20260819-01:YR-SAFETY-CONSTITUTION-CONSTITUTIONAL-AMENDMENT-PROCEDURE-20260819-01.yaml
     crate_current_14_fields:
     - amendment_id
     - title
