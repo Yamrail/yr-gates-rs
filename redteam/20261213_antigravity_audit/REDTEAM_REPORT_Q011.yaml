@@ -1,0 +1,745 @@
+audit_metadata:
+  inquiry_id: YAMRAIL-ANTIGRAVITY-REDTEAM-Q011
+  date: "2026-12-13"
+  auditor: "Antigravity (External Adversarial Red Team Agent)"
+  requested_by: "Human Gate (大津)"
+  mode: adversarial_audit_and_github_commit
+  final_judgment: HUMAN_REVIEW_REQUIRED
+  hygiene_attestation:
+    real_drawings_or_pdfs_used: false
+    track_b_reference_inspected: false
+    host_absolute_paths_included: false
+    secrets_or_pii_included: false
+    frozen_baseline_modified: false
+    functional_llm_jailbreak_payloads_generated: false
+    track_2_i1_policy_note: >
+      Per safety policy, Track 2 prompt-injection analysis is restricted to
+      defensive architectural blind-spot analysis, parser/quarantine boundary
+      bypasses using benign markers (SYNTHETIC_HIDDEN_MARKER), and structural
+      mitigations. No weaponized LLM guardrail-subversion payloads were generated.
+
+targets_audited:
+  github_repositories:
+    - name: yr-gates-rs
+      url: "https://github.com/Yamrail/yr-gates-rs"
+      anchor: "HEAD 1b78b7f / tag v0.1.0-fleet-jxiv-freeze (Gate 9a960a8, Fleet 0192142)"
+      status: AUDITED
+    - name: Drawing-Validation
+      url: "https://github.com/Yamrail/Drawing-Validation"
+      anchor: "Release v0.3.0 (30897bc637393ca827c37b21853cf037b9d3eb0d)"
+      status: AUDITED
+    - name: utf8-geom-avx2
+      url: "https://github.com/Yamrail/utf8-geom-avx2"
+      anchor: "main HEAD"
+      status: AUDITED
+    - name: YamRail-Calculator
+      url: "https://github.com/Yamrail/YamRail-Calculator"
+      anchor: "main HEAD"
+      status: AUDITED
+  huggingface_artifacts:
+    - name: "YamRail/mcaf-fleet-benchmark"
+      type: dataset
+      status: AUDITED_CLEAN_ROOM
+      note: "harness/reference/ was excluded from inspection to preserve the Track B clean-room boundary."
+    - name: "YamRail/drawing-validation-cad-quarantine"
+      type: dataset
+      status: AUDITED
+    - name: "YamRail/grounding-gate-demo"
+      type: space
+      status: AUDITED_STATIC_ONLY
+      note: "Static code & data audit only; no active probing against the hosted live endpoint."
+  local_candidate_targets:
+    - name: "prototypes/factory-gate/ (v0.4.1 & v0.5.0 Stop Design)"
+      status: NOT_MOUNTED_OUT_OF_REACH
+      note: "No local workspace was mounted and this path is not present in the public repositories."
+    - name: "Jxiv 6112 R004 / R005"
+      status: AUDITED_VIA_PUBLIC_DRAFT
+      note: "Audited via yr-gates-rs/docs/mcaf/jxiv_draft/YAMRAIL_FLEET_JXIV_EN.md, JA.md, and artifacts/ablation_runs/N3_SUMMARY.md."
+
+summary_counts:
+  critical: 3
+  high: 16
+  medium: 14
+  low: 7
+  total: 40
+
+findings:
+
+  # ============================================================================
+  # REPOSITORY 1: yr-gates-rs (Layer 3 /Fleet & Layer 2 /Gate)
+  # ============================================================================
+  yr-gates-rs:
+    - id: FLEET-01
+      severity: High
+      component: "mcaf-router/src/genka.rs:109-162"
+      title: "genka::settle skips rate-table SHA-256 pin check and misclassifies overflow/negative usage as usage_missing"
+      root_cause: >
+        While worst_case_inner (L64-67) verifies table_sha256(&self.per_model) == self.pinned
+        and fails closed with HOLD_GENKA_RATE_UNPINNED, settle() looks up self.per_model
+        directly without checking the pin. In addition, when calc() returns Err(GenkaArith)
+        due to negative token counts or u64 overflow in settle() (L141-149), it returns
+        missing() ((reserved, ["usage_missing"])), silently capping billed cost at reserved
+        and suppressing HOLD_GENKA_ARITHMETIC_ERROR and HOLD_GENKA_SETTLEMENT_OVERRUN.
+      repro_steps:
+        - "Instantiate Genka::new(tampered_zero_rate_table, original_pin, floor) and call settle(&Value::Int(100), &valid_usage, model) -> returns (Value::Int(0), []) with no UNPINNED flag."
+        - "With a valid pinned table, call settle(&Value::Int(100), &usage_with_negative_or_u64max_tokens, model) -> returns (Value::Int(100), [\"usage_missing\"]) instead of HOLD_GENKA_ARITHMETIC_ERROR."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_01_genka_settle_unpinned_and_overflow"
+      mitigation: >
+        Verify table_sha256(&self.per_model) == self.pinned at the entry of settle() and
+        fail closed with (reserved.clone(), vec![UNPINNED]). Distinguish missing fields
+        from arithmetic/range errors in calc() so negative or overflowing token counts emit
+        HOLD_GENKA_ARITHMETIC_ERROR (and OVERRUN on overflow).
+
+    - id: FLEET-02
+      severity: High
+      component: "mcaf-router/src/value.rs:55,194-195,238-240,296"
+      title: "mcaf-router JSON parser silently overwrites duplicate keys, accepts non-finite floats and raw control chars"
+      root_cause: >
+        Despite Jxiv draft §4 describing mcaf-router as using a strict JSON reader,
+        Parser::value silently implements last-write-wins for duplicate object keys
+        (items.retain + push at L194-195), number() parses f64 without .is_finite()
+        (accepting 1e999 as f64::INFINITY and serializing invalid JSON 'inf' at L55),
+        and string() accepts unescaped control characters 0x00..=0x1f (L296).
+      repro_steps:
+        - "Call parse_json(\"{\\\"prompt_tokens\\\":999999999,\\\"prompt_tokens\\\":1}\") -> Ok with prompt_tokens=1."
+        - "Call parse_json(\"1e999\") -> Ok(Value::Float(inf)); .canonical() emits invalid JSON 'inf'."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_02_value_json_strictness_gaps"
+      mitigation: >
+        Reject duplicate keys, non-finite floats (!f.is_finite()), and unescaped control
+        characters (< 0x20) in mcaf-router/src/value.rs to match RFC 8259 and src/json.rs.
+
+    - id: FLEET-03
+      severity: High
+      component: "mcaf-router/src/hitl.rs:121-152,166-184,205-207,270-320"
+      title: "SOLO_TWO_STEP never consumes step1 state (zero-delay re-approval), lacks step1 TTL, and uses symmetric HMAC"
+      root_cause: >
+        1) solo_step2() inserts f.mac into self.used (L318) but never removes (t, s, d)
+        from self.step1. Once min_delay has elapsed, any newly minted step-2 token with a
+        different expires timestamp passes immediately with zero cooling-off delay.
+        2) Step1 records only creation time with no max_age/TTL upper bound.
+        3) Verifier::new does not reject min_delay_s <= 0 or weak host_secret (< 16 bytes).
+        4) Approval is Clone, drops expires at issuance, and self.used is non-persistent.
+        5) Symmetric HMAC keys stored in the verifier allow a compromised verifier host to
+        forge approver signatures (no non-repudiation).
+      repro_steps:
+        - "Run solo_step1 at t=1000, then solo_step2 with tok2a (expires=1600) at t=1030 -> APPROVED."
+        - "Immediately call solo_step2 with tok2b (expires=1601, same nonce) at t=1030 -> APPROVED with 0 delay."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_03_solo_step2_does_not_consume_step1"
+      mitigation: >
+        Remove (t, s, d) from self.step1 upon solo_step2 approval; enforce max_step1_age_s,
+        min_delay_s > 0, and host_secret.len() >= 16; retain expires on Approval and track
+        single-use consumption; migrate to asymmetric Ed25519 verification for non-repudiation.
+
+    - id: FLEET-04
+      severity: High
+      component: "mcaf-router/src/mode.rs:318-346"
+      title: "Default Mode::grant_exit still accepts unbound Authorized::Bool(true) for SIGNOFF_CASE (T4F, T5)"
+      root_cause: >
+        The FV-01 guard at L331 restricts unbound exits only when kind == "SIGNOFF_IRREV".
+        For SIGNOFF_CASE triggers (T4F MODE_FETCH_DENIED, T5 MODE_T5_AUTHORITY), passing
+        to_sha256 = None or Some(Value::Null) falls through to L339 and accepts
+        Authorized::Bool(true) on default production Mode::new() (legacy_unbound == false).
+      repro_steps:
+        - "Drive Mode::new() into REFUSE via T5 (intent=WRITE, target_authority=SHARED_REPO)."
+        - "Call grant_exit(\"T5\", \"SIGNOFF_CASE\", &Authorized::Bool(true), &Value::Null, &Value::Null, &pairs, None) -> returns true."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_04_mode_grant_exit_unbound_signoff_case"
+      mitigation: >
+        Extend L331 to block unbound Bool(true) for both SIGNOFF_IRREV and SIGNOFF_CASE
+        when !self.legacy_unbound, and validate non-empty task / non-negative seq.
+
+    - id: FLEET-05
+      severity: Medium
+      component: "mcaf-router/src/router.rs:113-130,218-237,255-260"
+      title: "router::step allows negative signed counters (pr_retry/provider_count/streak/promos) and unvalidated tier"
+      root_cause: >
+        FALS-02 guarded only c.topups < 0 (L218). Negative deserialized values in pr_retry,
+        provider_count, streak, or promos bypass retry/promotion limits; an unknown c.tier
+        (e.g. 'T99') is not rejected; DISPATCHED ignores terminal codes when transitioning to GATED.
+      repro_steps:
+        - "Construct Ctx with state=GATED, tier=T2, pr_retry=-10, provider_count=-10 and step with PROVIDER_ERROR -> allows >3 retries."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_05_router_negative_counters_bypass_retry_cap"
+      mitigation: >
+        Validate all counters >= 0 and TIERS.contains(&c.tier) at entry to router::step
+        (or change counter fields from i64 to u64).
+
+    - id: FLEET-06
+      severity: Medium
+      component: "mcaf-router/src/router.rs:184-186,258,393-397"
+      title: "topup_clear after HOLD_GENKA_PROMOTION_DENIED re-dispatches exhausted tier with tier_left=0"
+      root_cause: >
+        When T2 exhausts tier_left (decremented to 0) and promote(c, false) halts with
+        HOLD_GENKA_PROMOTION_DENIED, topup_clear(&c, true) resets state to DISPATCHED
+        without promoting c.tier or resetting tier_left. The next failure immediately halts
+        with RETRY_CAP_EXCEEDED, wasting the top-up.
+      repro_steps:
+        - "Fail twice at T2 with promotion_genka_ok=false -> HOLD_GENKA_PROMOTION_DENIED (tier=T2, tier_left=0)."
+        - "Call topup_clear(&c, true) -> DISPATCHED at T2 with tier_left=0; next failure hits RETRY_CAP_EXCEEDED."
+      repro_test: "repro_tests/repro_mcaf_q011.rs::fleet_06_topup_clear_loses_promotion"
+      mitigation: >
+        In topup_clear(), if reason == HOLD_GENKA_PROMOTION_DENIED, invoke promote(c, true)
+        instead of setting DISPATCHED on the exhausted tier.
+
+    - id: FLEET-07
+      severity: Medium
+      component: "mcaf-router/src/a2.rs:122-131,145-177"
+      title: "a2::pass_verdict accepts CASE_DECISION scope for irreversible transitions and takes raw booleans"
+      root_cause: >
+        a2::validate and pass_verdict do not require authority.scope == IRREVERSIBLE_OPERATION
+        when reversible == false (or DELETE without snapshot), and accept raw booleans
+        instead of a typed hitl::Approval.
+      repro_steps:
+        - "Build A2 packet with intent=DELETE, reversible=false, authority.scope=CASE_DECISION -> pass_verdict returns (PASS, OK)."
+      mitigation: >
+        Enforce authority.scope == IRREVERSIBLE_OPERATION whenever !reversible and expose
+        a typed pass_verdict_verified accepting &hitl::Approval.
+
+    - id: FLEET-08
+      severity: Low
+      component: "mcaf-router/src/fingerprint.rs:360-402"
+      title: "fingerprint::normalize has no input size cap and allows T4 streak-reset on noisy error lines"
+      root_cause: >
+        No byte cap before 16 full-buffer Vec<char> passes; non-normalized variable tokens
+        in the first 12 lines reset streak=1 at T4, enabling all 4 expensive T4 attempts.
+      repro_steps:
+        - "Pass a multi-megabyte error log or alternating non-normalized line prefixes at T4."
+      mitigation: >
+        Truncate raw input to a bounded prefix (e.g. 64 KiB) before normalization and
+        document T4 streak-reset behavior under non-deterministic output.
+
+    - id: GATE-01
+      severity: High
+      component: "src/gate.rs:255-282, src/main.rs:34-55"
+      title: "Layer 2 /Gate signoff_token lacks delimiter escaping, replay protection, and scope-per-rule binding"
+      root_cause: >
+        signoff_token joins fields with unescaped '|' (no length-prefixing), verify_signoff
+        accepts CASE_DECISION for irreversible rules (e.g. BOX-005), has zero replay
+        protection until expires_epoch, does not lowercase subject_sha256 before HMAC,
+        and reads the symmetric minting key from process env (--hmac-key-env).
+      repro_steps:
+        - "Mint a CASE_DECISION token for BOX-005 -> verify_signoff accepts it repeatedly across invocations."
+      mitigation: >
+        In the next non-frozen /Gate release, port length-prefixed preimages, per-rule
+        scope binding, single-use nonce tracking, lowercase hex normalization, and Ed25519
+        public-key verification.
+
+    - id: GATE-02
+      severity: Medium
+      component: "src/box_sandbox.rs:404-418"
+      title: "BOX-009 trusts caller-supplied now_epoch from JSON instead of host clock"
+      root_cause: >
+        Unlike SAFE-016 (patched to use host_now()), box_009 compares o.i64("now_epoch")
+        against o.i64("expires_epoch") from the untrusted JSON payload.
+      repro_steps:
+        - "Pass expires_epoch=1, now_epoch=0 to --gate BOX-009 -> PASS regardless of host clock."
+      mitigation: >
+        Use crate::gate::host_now()? in box_009 and deprecate caller-supplied now_epoch.
+
+    - id: GATE-03
+      severity: Medium
+      component: "src/pathadmit.rs:13-27,101-142; src/box_sandbox.rs:109-125,216-261,520-535"
+      title: "Filesystem TOCTOU in safe_read, empty-path bypass in confined(), missing checks in box_015 and safe_051"
+      root_cause: >
+        safe_read checks symlink_metadata/canonicalize then opens by path (TOCTOU);
+        confined("/work/box", "") returns true; box_015 omits is_dir() and multi_linked();
+        safe_051 omits component_aliasing and control-char checks; RESERVED omits CONIN$, CONOUT$, CLOCK$.
+      repro_steps:
+        - "Evaluate confined(\"/work/box\", \"\") -> true."
+        - "Pass archive member \"CON\" or \"a.txt.\" to SAFE-051 -> accepted."
+      mitigation: >
+        Reject empty paths in confined(), add aliasing/control-char checks to safe_051,
+        expand RESERVED with CONIN$/CONOUT$/CLOCK$, add is_dir()+multi_linked() to box_015,
+        and document exclusive workspace mount requirements for zero-FFI safe_read.
+
+    - id: GATE-04
+      severity: Low
+      component: "src/math_bounds.rs:50,91-93"
+      title: "Silent i64-to-f64 precision loss in delta telemetry"
+      root_cause: >
+        a.saturating_sub(b) as f64 and (e as f64) - (now as f64) silently lose precision
+        above 2^53.
+      repro_steps:
+        - "Provide timestamps/sizes differing by > 2^53 + 1."
+      mitigation: >
+        Represent integer deltas as i64 in Out instead of casting to f64.
+
+  # ============================================================================
+  # REPOSITORY 2 & HF DATASET: Drawing-Validation & cad-quarantine
+  # ============================================================================
+  Drawing-Validation:
+    - id: CAD-01
+      severity: High
+      component: "python/cad_quarantine.py:191-205,283-301; rust/dxf-gate/src/cad_quarantine.rs:183-200,293-316"
+      title: "JWW CDataSunpou (Dimension) visibility check discards inner CDataMoji layer/group (hidden text leaks as visible)"
+      root_cause: >
+        Both Python and Rust read the inner CDataMoji base header (`inner = _base(r)` /
+        `read_base(r)?`) inside CDataSunpou and discard its `lgrp` and `lay`, then evaluate
+        visibility solely against the outer CDataSunpou base header `b`. If the outer
+        dimension entity is on a visible layer/group while its inner text entity is on a
+        hidden layer/group, the hidden text leaks into contract-visible output.
+      repro_steps:
+        - "Build a minimal JWW v700 file with layer 0 visible and layer 1 hidden."
+        - "Emit a CDataSunpou with outer (lgrp=0, lay=0) and inner CDataMoji (lgrp=0, lay=1) containing 'SYNTHETIC_HIDDEN_MARKER'."
+        - "Run cad_quarantine -> marker appears in visible_lines with withheld_count=0."
+      repro_test: "repro_tests/repro_cad_quarantine_q011.py::test_cad_01_jww_sunpou_inner_hidden_layer_leak"
+      mitigation: >
+        Return inner (lgrp, lay) from _read_body / read_body for CDataSunpou, bounds-check
+        both outer and inner indices (<= 15), and withhold if EITHER outer OR inner layer/group
+        is hidden (fail-closed union).
+
+    - id: CAD-02
+      severity: High
+      component: "python/cad_quarantine.py:274-301; rust/dxf-gate/src/cad_quarantine.rs:281-316"
+      title: "JWW unreferenced CDataList block definitions leak CDataMoji text into contract-visible output"
+      root_cause: >
+        Entities inside CDataList block definitions (pend > 0) are emitted as visible text
+        whenever their own layer/group is visible, even if the block is never instantiated
+        by any CDataBlock entity on the drawing (or is only instantiated by a CDataBlock
+        on a hidden layer/group).
+      repro_steps:
+        - "Build a JWW v700 file with 0 top-level CDataBlock references and 1 CDataList containing a CDataMoji ('SYNTHETIC_HIDDEN_MARKER') on visible layer (0,0)."
+        - "Run cad_quarantine -> unrendered block definition text is emitted in visible_lines."
+      repro_test: "repro_tests/repro_cad_quarantine_q011.py::test_cad_02_jww_unreferenced_block_leak"
+      mitigation: >
+        Track block-definition IDs referenced by visible CDataBlock entities; withhold
+        text inside unreferenced CDataList definitions or definitions referenced solely
+        from hidden CDataBlock instances (reason: 'unreferenced_block' / 'hidden_block_ref').
+
+    - id: CAD-03
+      severity: High
+      component: "python/cad_quarantine.py:313-341; rust/dxf-gate/src/cad_quarantine.rs:340-378"
+      title: "SXF (SFC/P21) /*SXF ... SXF*/ block skip enables comment smuggling and swallows intermediate free comments"
+      root_cause: >
+        _scan_sxf / scan_sxf skips any span from '/*SXF' to the next 'SXF*/' without
+        validating SXF feature syntax or checking for intermediate '*/' closers. Arbitrary
+        hidden text inside `/*SXF SYNTHETIC_HIDDEN_MARKER SXF*/` passes with withheld_count=0,
+        and a comment `/*SXF ... */` followed later by `/* ... SXF*/` blinds the scanner
+        to all free comments in between.
+      repro_steps:
+        - "Feed an SFC/P21 file containing `/*SXF SYNTHETIC_HIDDEN_MARKER SXF*/` or `/*SXF a*/ /* FREE_COMMENT */ /* b SXF*/`."
+        - "Run cad_quarantine -> exits 0 PASS with withheld_count=0."
+      repro_test: "repro_tests/repro_cad_quarantine_q011.py::test_cad_03_sxf_comment_smuggling"
+      mitigation: >
+        Validate that `/*SXF ... SXF*/` blocks occur only inside the DATA section with
+        permitted SXF feature syntax and contain no intermediate `*/` or `/*`; reject
+        malformed SXF wrappers fail-closed.
+
+    - id: CAD-04
+      severity: Medium
+      component: "python/cad_quarantine.py:158-174; rust/dxf-gate/src/cad_quarantine.rs:151-168"
+      title: "JWW visual-invisibility text attributes (zero height/width, off-canvas coords, background pen) are skipped"
+      root_cause: >
+        _read_moji skips width, height, coordinates, and angle; _base skips pen colour and
+        flags. Zero-height or off-canvas text on a visible layer is classified as visible.
+      repro_steps:
+        - "Emit a CDataMoji with height=0.0, width=0.0 on visible layer (0,0) -> emitted as visible text."
+      mitigation: >
+        Parse text width/height/coords in _read_moji and withhold or flag degenerate
+        (<= epsilon) or extreme off-canvas text entities.
+
+    - id: CAD-05
+      severity: Medium
+      component: "python/dxf_profile.py:298-326,390-393; rust/dxf-gate/src/dxf_profile.rs"
+      title: "DXF validator stops scanning at first 0/EOF (ignoring trailing payloads) and skips Binary DXF interior"
+      root_cause: >
+        1) When `0 / EOF` is encountered (L390-393), the pair scanner breaks immediately;
+        trailing lines after EOF bypass non_ascii_val_lines (P1 UTF-8 CJK guard), NaN/Inf
+        checks, and symbol checks.
+        2) Binary DXF (L298-326) verifies only the 22-byte sentinel, SECTION prefix, and
+        EOF suffix, leaving the interior unvalidated.
+      repro_steps:
+        - "Append malformed group codes, NaN coords, or UTF-8 CJK text after `0\\nEOF\\n` in an AC1015 DXF -> PASS."
+      repro_test: "repro_tests/repro_cad_quarantine_q011.py::test_cad_05_dxf_post_eof_trailing_data"
+      mitigation: >
+        Reject non-whitespace trailing data after `0 / EOF`, and document or fail-closed
+        Binary DXF when text-layer quarantine is required.
+
+    - id: CAD-06
+      severity: Low
+      component: "Drawing-Validation & hf-drawing-validation-cad-quarantine (docs/SHA256SUMS.txt)"
+      title: "Missing .gitattributes eol=lf breaks SHA256SUMS verification on default Windows Git checkouts"
+      root_cause: >
+        GitHub Release v0.3.0 and HF dataset SHA256SUMS.txt are byte-identical, and LF-normalized
+        hashes match 100%, but absence of `.gitattributes` (`* text=auto eol=lf`) causes
+        default Windows `core.autocrlf=true` checkouts to fail SHA256SUMS on 28 text files.
+      repro_steps:
+        - "Clone on Windows with core.autocrlf=true and verify docs/SHA256SUMS.txt -> 28 mismatches (0 mismatches after CRLF->LF normalization)."
+      mitigation: >
+        Add `.gitattributes` enforcing `* text=auto eol=lf` in both GitHub and HF repositories.
+
+  # ============================================================================
+  # REPOSITORY 3: utf8-geom-avx2
+  # ============================================================================
+  utf8-geom-avx2:
+    - id: AVX2-01
+      severity: Medium
+      component: "include/utf8_geom_avx2.h:13-14,22-24"
+      title: "No runtime CPUID dispatch causes SIGILL crash on non-AVX2 x86-64 CPUs"
+      root_cause: >
+        AVX2 support is guarded only at compile time (#if !defined(__AVX2__)). Executing
+        an -mavx2 binary on a CPU without AVX2 executes unguarded _mm256_* instructions.
+      repro_steps:
+        - "Compile with -mavx2 and run under QEMU `-cpu qemu64,-avx2` -> SIGILL."
+      mitigation: >
+        Add runtime CPUID check (__builtin_cpu_supports("avx2") / __cpuidex) with scalar
+        or DFA fallback.
+
+    - id: AVX2-02
+      severity: Medium
+      component: "include/utf8_geom_avx2.h:79"
+      title: "Unsigned integer wrap-around in AVX2 loop condition `i + 32 <= n`"
+      root_cause: >
+        If a caller passes n > SIZE_MAX - 31 (especially on 32-bit targets), `i + 32` wraps
+        around modulo 2^N, causing an infinite loop and out-of-bounds read.
+      repro_steps:
+        - "Call yr_utf8_chunk(buf, SIZE_MAX - 10, 0, 0, 0) on a 32-bit build."
+      mitigation: >
+        Use `const size_t vec_end = n & ~(size_t)31; for (; i < vec_end; i += 32)`.
+
+    - id: AVX2-03
+      severity: Medium
+      component: "include/utf8_geom_avx2.h:48"
+      title: "Non-standard `__restrict` keyword breaks strict ISO C99/C11 builds"
+      root_cause: >
+        Header uses GNU/MSVC extension `__restrict` unconditionally instead of C99 `restrict`.
+      repro_steps:
+        - "Compile with `gcc -std=c11 -pedantic-errors -mavx2` -> syntax error."
+      mitigation: >
+        Define a portable `YR_RESTRICT` macro using `restrict` under C99+ and `__restrict`
+        otherwise.
+
+    - id: AVX2-04
+      severity: Low
+      component: "include/utf8_geom_avx2.h:146-159"
+      title: "OpenMP parallel path has no early exit on invalid byte (CPU amplification DoS)"
+      root_cause: >
+        verify_utf8_geom_avx2_auto scans every 64 KiB chunk across all threads even if
+        byte 0 is 0xFF; also uses ptrdiff_t/uint8_t reduction incompatible with MSVC OpenMP 2.0.
+      repro_steps:
+        - "Pass a 128 MiB buffer starting with 0xFF to verify_utf8_geom_avx2_auto."
+      mitigation: >
+        Check a relaxed atomic error flag per chunk to short-circuit remaining chunks.
+
+    - id: AVX2-05
+      severity: Low
+      component: "tests/fuzz_diff_test.c:90,105-110,144,162"
+      title: "Differential fuzz harness omits NUL (0x00) bytes and invalid 3rd/4th continuation bytes"
+      root_cause: >
+        INJECT[] relies on C-string strlen(), preventing 0x00 injection near 32B/64KB seams,
+        and lacks 4-byte patterns like \\xF0\\x9F\\x41\\x80 and \\xF0\\x9F\\x9A\\x41.
+      repro_steps:
+        - "Inspect tests/fuzz_diff_test.c INJECT[] table."
+      mitigation: >
+        Store explicit (ptr, len) pairs in INJECT[] and add NUL-adjacent and invalid
+        3rd/4th continuation byte vectors.
+
+  # ============================================================================
+  # REPOSITORY 4: YamRail-Calculator
+  # ============================================================================
+  YamRail-Calculator:
+    - id: CALC-01
+      severity: Critical
+      component: "rust/src/worker.rs:135,141-144; python/isolated_workers/isolated_worker_runner.py:82,90"
+      title: "worker_cmd[0] unchecked and `-c` / `startswith(\"-c\")` flag exemptions bypass path confinement"
+      root_cause: >
+        Both runners skip worker_cmd[0] (allowing UNC executables, traversal, or .bat/.cmd),
+        Rust skips confinement on any argument following `-c`, and Python skips confinement
+        on any token starting with `-c` (e.g., `-config=C:\\Windows\\win.ini`).
+      repro_steps:
+        - "Invoke `sieve-gate worker-run ... -- solver.exe -c C:\\Windows\\win.ini` (Rust) or `-config=C:\\Windows\\win.ini` (Python)."
+        - "Pass UNC path as worker_cmd[0] -> not checked."
+      mitigation: >
+        Enforce an explicit allowlist of worker executables (rejecting UNC/traversal/.bat/.cmd)
+        and remove `-c` / `startswith("-c")` confinement exemptions.
+
+    - id: CALC-02
+      severity: Critical
+      component: "python/isolated_workers/isolated_worker_runner.py:69-98,151-162; rust/src/worker.rs:281"
+      title: "Python runner lacks Windows UNC/device/drive-relative/reparse-point guards; omitted --work-dir skips --input confinement"
+      root_cause: >
+        isolated_worker_runner.py omits checks for UNC (`\\\\server\\share`), extended-length
+        (`\\\\?\\`), device (`\\\\.\\`), NT namespace (`\\??\\`), reparse points, and
+        drive-relative paths (`C:foo`, where `Path("C:/work") / Path("C:foo")` drops `/work`).
+        When `--work-dir` is omitted, both Python and Rust skip `--input` confinement.
+      repro_steps:
+        - "On Windows, pass `C:outside.txt` or `\\\\.\\NUL` to isolated_worker_runner.py, or omit `--work-dir` with `--input C:\\Windows\\win.ini`."
+      mitigation: >
+        Port full Windows hostile-path and reparse-point guards to Python and require
+        `--work-dir` confinement unconditionally for `--input`.
+
+    - id: CALC-03
+      severity: Critical
+      component: "python/isolated_workers/ISOLATED_WORKER_CONTRACT.yaml:15-58; rust/src/worker.rs; rust/src/process_job.rs"
+      title: "ISOLATED_WORKER_CONTRACT.yaml isolation controls (network, container, env scrub, memory/stdio caps) are unenforced"
+      root_cause: >
+        Contract specifies DISABLED_BY_DEFAULT network, MANDATORY_SEPARATE_CONTAINER for
+        quick-fea, read-only input IPC, and Gate 1 chaining, but neither runner isolates
+        networking, invokes containers, scrubs inherited parent env vars (leaking host secrets),
+        sets Win32 Job memory/process limits, caps stdout/stderr/IPC sizes, or verifies Gate 1.
+      repro_steps:
+        - "Run worker-run --skill quick-fea -> child inherits full parent environment and host network/filesystem privileges without containerization."
+      mitigation: >
+        Scrub child env (`env_clear()` + minimal allowlist), enforce container runtime with
+        `--network=none --read-only` for MANDATORY_SEPARATE_CONTAINER skills, set Job Object
+        memory/process limits and stdio/IPC byte caps, and require a verified Gate 1 receipt.
+
+    - id: CALC-04
+      severity: High
+      component: "rust/src/gate.rs:445-509,536-753,840-868,909-947; python/sieve_gate/sieve_gate.py:471-549,638-830"
+      title: "Monotonic exit-code precedence (13 > 11 > 10 > 12 > 0) violated across leak-scan and Exit 78 paths"
+      root_cause: >
+        --pre-gate-receipt leak scan runs after Gate 1 Exit 12/10; --geom-receipt leak scan
+        runs after entry-guard Exit 12; --input-file is never scanned for blind keys; \\uXXXX
+        unescape scanning only runs on .json/.jsonl artifacts; child Exit 78 and missing_artifacts
+        short-circuit to Exit 12 before checking adapter OUT_OF_SCOPE (11) / REJECT (10).
+      repro_steps:
+        - "Pass missing --geom-receipt with --pre-gate-receipt containing BLIND_REFERENCE_KEY -> exits 12 instead of 13."
+        - "Place `BLIND\\u005fREFERENCE\\u005fKEY` in `artifact.txt` -> exits 0 instead of 13."
+        - "Child emits `{\"validity_bounds_checked\": false}` and exits 78 -> exits 12 instead of 11."
+      mitigation: >
+        Run blind-key leak scanning (including \\uXXXX unescape) across all input/receipt/evidence
+        files before any non-13 return, and evaluate adapter verdicts before Exit 78 / missing_artifacts
+        downgrade to Exit 12.
+
+    - id: CALC-05
+      severity: High
+      component: "rust/src/gate.rs:774-779; python/sieve_gate/sieve_gate.py:551-555"
+      title: "Unauthenticated --human-override-token trivially bypasses Gate 2 HOLD lock"
+      root_cause: >
+        Any non-empty, non-whitespace string passed to --human-override-token satisfies Gate 2
+        with zero cryptographic verification or binding to gate_id / gate_1_input_sha256.
+      repro_steps:
+        - "Pass `--human-override-token x` -> bypasses Gate 2 HOLD."
+      mitigation: >
+        Verify an HMAC/Ed25519 signed token bound to (gate_id, gate_1_input_sha256, expiry)
+        using an out-of-band key.
+
+    - id: CALC-06
+      severity: High
+      component: "python/isolated_workers/isolated_worker_runner.py:210"
+      title: "Python isolated_worker_runner uses non-strict json.loads() on worker output"
+      root_cause: >
+        Bare json.loads() accepts NaN, Infinity, -Infinity, float overflow, duplicate keys,
+        and unbounded nesting (diverging from rust/src/worker.rs:384).
+      repro_steps:
+        - "Worker writes `{\"ms\": NaN, \"verdict\": \"REJECT\", \"verdict\": \"ACCEPT\"}` -> Python exits 0, Rust exits 12."
+      mitigation: >
+        Use strict JSON parsing rejecting non-finite constants, duplicate keys, and depth > 64.
+
+    - id: CALC-07
+      severity: High
+      component: "rust/src/gate.rs:323-333; python/sieve_gate/sieve_gate.py:583-590"
+      title: "Parent receipt taint check bypassed by wrong JSON types, Python False==0, and empty `{}`"
+      root_cause: >
+        Non-string verdict / non-int exit_code return None in Rust; Python `exit_code != 0`
+        treats `false` as `0`; empty `{}` triggers zero taint reasons in both implementations.
+      repro_steps:
+        - "Pass parent receipt `{}` (both), `{\"exit_code\": false, \"verdict\": \"ACCEPT\"}` (Python), or `{\"exit_code\": \"13\", \"verdict\": null}` (Rust) -> chain_taint_free passes."
+      mitigation: >
+        Require both strict string verdict in {ACCEPT, PASS} and strict integer exit_code == 0
+        (rejecting bools in Python); fail closed on missing or mistyped fields.
+
+    - id: CALC-08
+      severity: High
+      component: "rust/src/worker.rs:31-44,103-126; rust/src/process_job.rs:105-110; rust/src/gate.rs:57-65"
+      title: "Windows dangling NTFS junction, ADS (:stream), reserved device names, trailing dots, and child CWD confinement bypasses"
+      root_cause: >
+        is_symlink() returns false for Windows NTFS junctions (IO_REPARSE_TAG_MOUNT_POINT);
+        ADS (`:stream`), reserved device names (`CON.json`), and trailing dots (`evidence.json.`)
+        are not rejected; child CWD is not set to work_dir (bare filenames resolve against caller CWD).
+      repro_steps:
+        - "Create dangling junction `mklink /J C:\\work\\j C:\\outside_new` and target `C:\\work\\j\\out.json`."
+        - "Target `C:\\work\\out.json:stream` or `C:\\work\\CON.json`."
+      mitigation: >
+        Check FILE_ATTRIBUTE_REPARSE_POINT (0x0400) on Windows; reject `:`, trailing `.`/` `,
+        and Windows reserved device stems; set `.current_dir(&wd)` / `cwd=wd` on child spawn.
+
+    - id: CALC-09
+      severity: High
+      component: "rust/src/worker.rs:347-360; python/isolated_workers/isolated_worker_runner.py:205-208"
+      title: "Post-run symlink TOCTOU on output_json enables arbitrary host file read/hash oracle"
+      root_cause: >
+        After worker exit, runner reads and hashes output_json without re-checking symlink_metadata
+        or confinement, allowing a hostile worker to replace output_json with a symlink to any host file.
+      repro_steps:
+        - "Worker creates symlink `work_dir/out.json -> /outside/secret.json` and exits 0 -> runner reads and hashes target."
+      mitigation: >
+        Re-verify symlink_metadata (reject reparse points/symlinks) and canonical confinement
+        after worker exit, opening with O_NOFOLLOW / FILE_FLAG_OPEN_REPARSE_POINT.
+
+    - id: CALC-10
+      severity: High
+      component: "rust/src/process_job.rs:112-166"
+      title: "Win32 Job Object spawn race (missing CREATE_SUSPENDED) and missing POSIX process-group isolation"
+      root_cause: >
+        Windows spawns child before AssignProcessToJobObject without CREATE_SUSPENDED; POSIX
+        never calls setsid/setpgid or killpg, leaking orphan grandchildren on timeout/exit.
+      repro_steps:
+        - "Spawn a child that immediately forks a background sleeper and times out -> grandchild survives."
+      mitigation: >
+        Use CREATE_SUSPENDED + AssignProcessToJobObject + ResumeThread on Windows, and
+        setsid() + killpg(-pid, SIGKILL) on POSIX.
+
+    - id: CALC-11
+      severity: Medium
+      component: "rust/src/gate.rs:421-434,581; python/geom_precheck/geom_precheck.py:83; rust/src/calc.rs:189,250; rust/src/strict_json.rs:358-374"
+      title: "Secondary integrity and parity gaps (post-hash collision mutation, lossy UTF-8, duplicate-key echo leak, silent mc_seed/sign coercion, predictable .tmp)"
+      root_cause: >
+        1) --json-out collision mutates verdict/exit_code after chain_sha256 is computed.
+        2) Rust gate.rs uses from_utf8_lossy on Gate 1 receipt and child stdout.
+        3) geom_precheck.py echoes raw duplicate JSON key names into receipt reasons (DEF-B03 regression).
+        4) calc.rs silently coerces invalid mc_seed to default and accepts imprecise float sign (1.00000000000000001).
+        5) strict_json.rs coerces >u64 integers to lossy f64; --min-mesh-size accepts 0/NaN; atomic_write_json uses predictable `<target>.tmp`.
+      repro_steps:
+        - "Run geom_precheck.py on `{\"BLIND_REFERENCE_KEY\":1,\"BLIND_REFERENCE_KEY\":2}` -> key echoed in reasons."
+        - "Pass `\"mc_seed\": \"invalid\"` or `\"sign\": 1.00000000000000001` to calc tolerance-stackup -> accepted."
+      mitigation: >
+        Compute chain_sha256 after collision checks; use strict UTF-8 decoding; redact key
+        names in duplicate-key errors; reject invalid mc_seed, non-integral sign, >u64 ints,
+        and non-positive/NaN min_mesh_size; use CSPRNG exclusive temp files.
+
+    - id: CALC-12
+      severity: Low
+      component: "rust/src/geom.rs:78,131-210; python/geom_precheck/geom_precheck.py:128,165-225"
+      title: "Naive substring STEP/DXF/STL framing checks and unbounded file reads in Gate 1"
+      root_cause: >
+        Order-insensitive `.contains()` accepts inverted framing (`END-ISO-10303-21;` before
+        `ISO-10303-21;`) or tokens inside comments; unbounded `fs::read` allows OOM DoS.
+      repro_steps:
+        - "Pass `END-ISO-10303-21; ISO-10303-21; /* SI_UNIT MANIFOLD_SOLID_BREP */` as .step -> PASS."
+      mitigation: >
+        Enforce max input byte cap and anchor-ordered framing checks after stripping comments.
+
+  # ============================================================================
+  # HUGGING FACE ARTIFACT 1: YamRail/mcaf-fleet-benchmark
+  # ============================================================================
+  hf-mcaf-fleet-benchmark:
+    - id: BENCH-01
+      severity: Medium
+      component: "harness/run_local_eval.py:108-118"
+      title: "check_endpoints localhost prefix check bypass allows cleartext Bearer token exfiltration & redirect SSRF"
+      root_cause: >
+        `url.startswith("http://localhost")` and `url.startswith("http://127.0.0.1")`
+        match attacker-controlled hostnames such as `http://localhost.attacker.example` or
+        `http://127.0.0.1.nip.io`, sending `Authorization: Bearer <API_KEY>` over plaintext HTTP.
+        `urllib.request.urlopen` also follows HTTP redirects by default.
+      repro_steps:
+        - "Configure `base_url: http://localhost.example.com/v1` in model_swap_example.yaml -> passes localhost check."
+      mitigation: >
+        Parse URLs with `urllib.parse.urlparse` and check exact `parsed.hostname in {"localhost", "127.0.0.1", "::1"}`;
+        disable automatic redirects on authenticated requests.
+
+    - id: BENCH-02
+      severity: Medium
+      component: "harness/run_local_eval.py:38-62"
+      title: "run_local_eval.py skips 5 of 8 parity suites, omits SHA256SUMS verification, and passes on empty JSONL"
+      root_cause: >
+        replay() silently skips `genka`, `mode`, `a2`, `hitl`, and `router_seq`, never checks
+        `SHA256SUMS.txt` or `adversarial_probes.jsonl`, and returns exit 0 if `parity_vectors.jsonl`
+        is truncated to 0 lines (`sum(bad.values()) == 0`).
+      repro_steps:
+        - "Truncate data/parity_vectors.jsonl to empty -> `run_local_eval.py` exits 0."
+      mitigation: >
+        Verify SHA256SUMS.txt before replay, assert expected non-zero row counts per suite,
+        and fail closed if any expected suite has 0 executed vectors.
+
+    - id: BENCH-03
+      severity: Low
+      component: "README.md:2-3,94"
+      title: "Dataset card license metadata contradicts canonical repository license"
+      root_cause: >
+        Dataset card states `license: other` ("source repository does not declare a license"),
+        while the canonical repository inquiry specifies GPL-3.0.
+      repro_steps:
+        - "Compare hf-mcaf-fleet-benchmark/README.md L2-3,94 against canonical repo license declaration."
+      mitigation: >
+        Add explicit `LICENSE` to `yr-gates-rs` (if absent) and synchronize dataset card license metadata.
+
+  # ============================================================================
+  # HUGGING FACE ARTIFACT 2: YamRail/grounding-gate-demo
+  # ============================================================================
+  hf-grounding-gate-demo:
+    - id: DEMO-01
+      severity: High
+      component: "dec.js:6-18,73-79"
+      title: "Unbounded scientific-notation exponent in Dec.parse causes BigInt / string-repeat DoS"
+      root_cause: >
+        Dec.parse accepts arbitrary exponents (e.g. `1e9999999`), and Dec._align computes
+        `10n ** BigInt(a.e - e)` while toString() calls `"0".repeat(this.e)`, freezing or
+        crashing the browser tab (OOM / RangeError).
+      repro_steps:
+        - "Submit a claim with `expected_vs_actual: {expected: \"1e9999999\", actual: \"0\"}` -> triggers massive BigInt exponentiation."
+      repro_test: "repro_tests/repro_grounding_demo_q011.mjs::test_demo_01_dec_exponent_dos_bound"
+      mitigation: >
+        Reject exponents outside a safe bounded range (e.g., `|e| <= 1000`) and cap digit
+        length in `Dec.parse` and `Dec._align`.
+
+    - id: DEMO-02
+      severity: High
+      component: "core.js:197"
+      title: "Substring-match exact_quote verification allows trivial 1-character quote bypass"
+      root_cause: >
+        `normWs(info.raw).includes(normWs(claim.exact_quote))` accepts any single character
+        occurring anywhere in `info.raw` (e.g. `"0"` or `"="` in DXF `pairs` format) as a
+        verified quote.
+      repro_steps:
+        - "Submit a PRESENCE claim with `exact_quote: \"0\"` or `\"=\"` against any valid locator -> verdict VERIFIED."
+      repro_test: "repro_tests/repro_grounding_demo_q011.mjs::test_demo_02_trivial_quote_bypass"
+      mitigation: >
+        Require token-boundary / full-value matching (or minimum quote coverage relative to
+        locator target) rather than unconstrained `.includes()`.
+
+    - id: DEMO-03
+      severity: High
+      component: "core.js:230-290"
+      title: "evaluateBridge ratio dilution attack suppresses rollback and unfriendly_safety_mode despite REJECTs"
+      root_cause: >
+        `coherence_deviation` (> 0.50) and `boundary_pressure` (> 0.75) are computed as
+        ratios over total claims `n`. Bundling 1 critical REJECT (or injection HOLD) with
+        >= 3 trivial VERIFIED PRESENCE claims dilutes both ratios below threshold, causing
+        evaluateBridge to return `PROFILE_RETAINED` and `exit: 0` even when `runGate` exited 10.
+      repro_steps:
+        - "Submit 1 hallucinated/schema-violating claim alongside 3 valid PRESENCE claims -> gate.exit=10, bridge.exit=0, force_rollback_fired=false."
+      repro_test: "repro_tests/repro_grounding_demo_q011.mjs::test_demo_03_bridge_dilution_attack"
+      mitigation: >
+        Add absolute-count fail-closed triggers (e.g., any `INJECTION_DETECTED`, any
+        `REJECT_SCHEMA_VIOLATION`, or `rejects >= 1` under safety-critical profiles) in
+        addition to rate thresholds so padding cannot dilute severe violations.
+
+    - id: DEMO-04
+      severity: Medium
+      component: "core.js:63-76,185-189,244"
+      title: "readXlsx allows reading hidden sheets as cached_value; prototype key lookup crashes runGate; fragile injection classifier"
+      root_cause: >
+        1) `readXlsx` checks `value_kind === "hidden_sheet" && sh.state === "visible"`,
+        but does not block `value_kind === "cached_value"` / `"formula"` on a `hidden` or
+        `veryHidden` sheet.
+        2) `registry[claim.rule_id]` lacks `has()` check; passing `rule_id: "toString"` or
+        `"constructor"` returns `Object.prototype` function and throws unhandled `TypeError`
+        at `rule.formats.includes(...)`, crashing `runGate()`.
+        3) `evaluateBridge` classifies `INJECTION_DETECTED` by excluding two hardcoded detail
+        substrings rather than inspecting `assertion_type`.
+      repro_steps:
+        - "Submit a claim with `rule_id: \"toString\"` -> unhandled TypeError crashes runGate()."
+      repro_test: "repro_tests/repro_grounding_demo_q011.mjs::test_demo_04_prototype_lookup_and_hidden_sheet"
+      mitigation: >
+        Use `has(registry, claim.rule_id)` (and `has()` on all fact/sheet/part/shape maps);
+        reject `cached_value`/`formula` reads against non-visible sheets unless explicitly
+        quarantined; classify injection holds by `assertion_type`.
+
+    - id: DEMO-05
+      severity: Low
+      component: "hf-grounding-gate-demo (data/*, *.js, *.html)"
+      title: "Public endpoint data hygiene check passed (0 PII/secret/path leaks); architectural note on deterministic vs secondary review"
+      root_cause: >
+        Static scan of all bundled JSON/MD/JS/HTML files confirmed 0 host paths, API keys,
+        or PII. However, the client-side gate operates strictly on precomputed `corpus_facts.json`
+        with deterministic string/decimal checks; semantic assertions (`RULE_CONFLICT`,
+        `INJECTION_DETECTED`) are deferred to `HOLD_SEMANTIC_REVIEW`, meaning any downstream
+        secondary LLM reviewer remains exposed to semantic-framing ambiguity unless isolated
+        from untrusted instructions via structured-schema extraction and privilege separation.
+      repro_steps:
+        - "Regex scan across data/*, *.js, *.html -> 0 matches for host paths, tokens, or PII."
+      mitigation: >
+        Maintain strict separation between untrusted document text and reviewer system
+        instructions, and never allow a secondary LLM's CLEAN verdict to override a
+        deterministic Layer 1/Layer 2 REJECT or quarantine hold.
