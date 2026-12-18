@@ -74,3 +74,12 @@ These are drafts for author revision (AI-assisted, not peer reviewed). Results a
 ## License
 
 This repository is released under the GNU General Public License v3.0 (GPL-3.0); the license text is in [`LICENSE`](LICENSE). GPL-3.0 applies to the code and documents written by the author. Third-party quotations and reference data included in this repository remain under the licenses and copyrights of their original authors and are not relicensed. The tag `v0.1.0-fleet-jxiv-freeze` does not contain a `LICENSE` file; the license applies from tag `v0.1.0-fleet-docs.1`. The Hugging Face dataset `YamRail/mcaf-fleet-benchmark` is released under the same license (`license: gpl-3.0`); how it relates to this repository is described in [`docs/mcaf/HF_DATASET_BUNDLE.md`](docs/mcaf/HF_DATASET_BUNDLE.md).
+
+---
+
+## CIEP P018 Research Prototype Reference (Status: `HOLD` / `Sieve: GO_HOLD`)
+
+> **Governance Banner**: `verdict: HOLD` | `human_review_required: true` | `canonical: false` | `production_integration_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD`.
+
+- **Canonical Rust Crate (`v0.2.0-ciep-p018-hold`)**: [`Yamrail/ingridge-gen-os/prototypes/yr-ciep-p018/`](https://github.com/Yamrail/ingridge-gen-os/tree/8a33c241b50a9368f9f3eff752779892e9a712ca/prototypes/yr-ciep-p018) (commit `8a33c241b50a9368f9f3eff752779892e9a712ca`, `SHA256SUMS`: `677502e03b89bf96...`).
+- **MCAF-Fleet Integration & Step 5 Shadow Replay Reference**: [`docs/mcaf/CIEP_P018_HOLD_REFERENCE.md`](docs/mcaf/CIEP_P018_HOLD_REFERENCE.md) (43/43 release tests, F01 `n=400` 3,192x speedup, 1.2M real-corpus stress `28,210.6 rec/s`, 5,761 MCAF-Fleet real shadow observations with 0 source mutations & 0 `BOGUS`/`HOLD_GENKA_*` PASS leaks, J-AISI v1.20 audit, `BLOCKER-01..04`).
