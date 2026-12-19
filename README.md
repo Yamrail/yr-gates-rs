@@ -77,9 +77,17 @@ This repository is released under the GNU General Public License v3.0 (GPL-3.0);
 
 ---
 
-## CIEP P018 Research Prototype Reference (Status: `HOLD` / `Sieve: GO_HOLD`)
+## CIEP P018 Research Prototype Reference (Status: `HOLD` / `Sieve: GO_HOLD` / `IV&V: PARTIALLY_VERIFIED`)
 
-> **Governance Banner**: `verdict: HOLD` | `human_review_required: true` | `canonical: false` | `production_integration_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD`.
+> **Governance Banner**: `verdict: HOLD` | `sieve_verdict: GO_HOLD` | `ivv_verdict: PARTIALLY_VERIFIED` | `human_review_required: true` | `human_gate: HUMAN_ONLY` | `canonical_effect: NONE` | `production_integration_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD` | `atg_theorem_claim: NOT_APPLICABLE`.
 
-- **Canonical Rust Crate (`v0.2.0-ciep-p018-hold`)**: [`Yamrail/ingridge-gen-os/prototypes/yr-ciep-p018/`](https://github.com/Yamrail/ingridge-gen-os/tree/8a33c241b50a9368f9f3eff752779892e9a712ca/prototypes/yr-ciep-p018) (commit `8a33c241b50a9368f9f3eff752779892e9a712ca`, `SHA256SUMS`: `677502e03b89bf96...`).
-- **MCAF-Fleet Integration & Step 5 Shadow Replay Reference**: [`docs/mcaf/CIEP_P018_HOLD_REFERENCE.md`](docs/mcaf/CIEP_P018_HOLD_REFERENCE.md) (43/43 release tests, F01 `n=400` 3,192x speedup, 1.2M real-corpus stress `28,210.6 rec/s`, 5,761 MCAF-Fleet real shadow observations with 0 source mutations & 0 `BOGUS`/`HOLD_GENKA_*` PASS leaks, J-AISI v1.20 audit, `BLOCKER-01..04`).
+- **Canonical Rust Crate (`Yamrail/ingridge-gen-os/prototypes/yr-ciep-p018/`)**: [`Yamrail/ingridge-gen-os@5ad1f727f594`](https://github.com/Yamrail/ingridge-gen-os/tree/5ad1f727f5948f4e70a1b89e8789eeed3eabd146/prototypes/yr-ciep-p018) (`SHA256SUMS`: `6ed418371dcacde7fba76e03e2639824ea44101731bdc06ba84ca4264c651e2b`, 61 files).
+- **MCAF-Fleet Integration, 46-Cell Breakeven & Step 5 Shadow Replay Reference**: [`docs/mcaf/CIEP_P018_HOLD_REFERENCE.md`](docs/mcaf/CIEP_P018_HOLD_REFERENCE.md) | [`docs/mcaf/CIEP_P018_BREAKEVEN_SHA256SUMS`](docs/mcaf/CIEP_P018_BREAKEVEN_SHA256SUMS) (`4817a5abd826e7d4...`).
+  - **43/43** release tests (`0` warnings, zero external crates).
+  - **Same-Machine F01 IV&V (`n=400`, `Intel Core i5-8250U`, `rustc 1.100.1`)**: **`21,709.60x`** (`88,028.07 ms -> 4.055 ms`; collisions `79,800 -> 399`; prior `3,192x` was cross-environment; `n=10` was `0.96x`; *isolated sandbox harness — NOT a live production SLA*).
+  - **Step 5 Shadow Replay & 1.2M Stress**: `5,761` MCAF-Fleet real observations (`93.558 ms`, `61,577 rec/s`, `0` source mutations, `0` `BOGUS`/`HOLD_GENKA_*` PASS leaks); `1,207,343` real-corpus records (`28,210.6 rec/s`, `0` panics).
+- **Remaining Blockers (`BLOCKER-01..04` — All `OPEN`)**:
+  1. `BLOCKER-01 (GOVERNANCE)`: D01–D06 canonical adoption and explicit `HOLD` release approval (`HUMAN_ONLY`).
+  2. `BLOCKER-02 (J-AISI 3.6 / GAP-01)`: Ed25519 caller authentication and `SignedIngressEnvelope` verification.
+  3. `BLOCKER-03 (J-AISI 3.11.2 / GAP-03)`: Read-only `CiepAdvisorySignal` upstream control-plane integration.
+  4. `BLOCKER-04 (ADAPTER VOCABULARY)`: Approval of `ADAPTER_CONTRACT_DRAFT_20261218.yaml` mappings.
